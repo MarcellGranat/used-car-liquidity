@@ -1,65 +1,33 @@
 ---
-title: 'Liquidity in the Used Car Market: an Application of Survival Analysis'
-subtitle: Liquidity in the Used Car Market
-date: "`r Sys.Date()`"
-output:
-  pdf_document:
-    keep_tex: yes
-    template: "oup-template.tex"
-author1: "Marcell P. Granát \\ORCID{0000-0002-4036-1500}"
-author2: "Péter Vékas \\ORCID{0000-0002-2626-814X}"
-adress1: \orgdiv{Faculty of Economics and Business}, \orgname{Jon von Neumann University},
-  \orgaddress{\street{Izsáki út 10.}, \postcode{6000}, \country{Hungary}}
-adress2: \orgdiv{Institute of Operations and Decision Sciences}, \orgname{Corvinus
-  University of Budapest}, \orgaddress{\street{Fővám tér 8.}, \postcode{1093}, \country{Hungary}}
-authormark: Granat and Vekas
-journal: 'Journal of the Royal Statistical Society. Series A: Statistics in Society'
-abstract: "`r granatlib::md_insert('markdown/abstract.md')`"
-keywords: Used car market, Market liquidity, Survival analysis, Webscraping, Machine learning, Multiple correspondence analysis
-bibliography: reference.bib
-params:
-  text_contained: yes
+title: Results for used-car-liquidity
+format:
+  html:
+    embed-resources: true
+    code-fold: true
+    code-summary: "Show the code"
+toc: true
+theme:
+  light: flatly
+  dark: darkly
+date: last-modified
 editor_options: 
   chunk_output_type: console
+execute: 
+  echo: true
+  fig-dpi: 400
+  error: true
+  cache: false
+  warning: false
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = FALSE,
-                      error = TRUE, 
-                      message = FALSE,
-                      warning = FALSE,
-                      fig.path = "figures/", 
-                      dev = "pdf",
-                      cache = FALSE,
-                      dpi = 400)
+knitr::opts_chunk$set(error = TRUE)
 ```
 
 ```{r}
 source("codes/utils.R")
 ```
 
-# Introduction
-
-`r granatlib::md_insert("markdown/introduction1.md")`
-
-```{r dag, out.width="95%"}
-knitr::include_graphics("dag.png", auto_pdf = TRUE)
-```
-
-`r granatlib::md_insert("markdown/introduction2.md")`
-
-```{r mainsteps, out.width="95%"}
-knitr::include_graphics("mainsteps.png", auto_pdf = TRUE)
-```
-
-`r granatlib::md_insert("markdown/introduction3.md")`
-
-
-# Data
-
-## The source of the data
-
-`r granatlib::md_insert("markdown/source_of_the_data.md")`
 
 ```{r}
 load("data/cars_data.RData")
@@ -70,11 +38,45 @@ download_days <- prices_df %>%
   sort()
 ```
 
-## Handling missing data {#impute}
+```{r}
+#| label: fig-calendar
 
-`r granatlib::md_insert("markdown/handling_missing_data.md")`
+seq.Date(from = min(download_days), to = max(download_days), by = "days") |> 
+  enframe(name = NULL, value = "time") |> 
+  mutate(
+    downloaded = time %in% download_days,
+    w = lubridate::wday(time, label = TRUE, week_start = 1),
+    m = lubridate::month(time, label = TRUE),
+    y = cumsum(w == min(w)),
+  ) |> 
+  group_by(y) |>
+  mutate(
+    y = ifelse(1 %in% lubridate::day(time), last(as.character(m)), as.character(y)),
+    y = fct_infreq(y)
+  ) |> 
+  ggplot() + 
+  aes(y, w, fill = downloaded) + 
+  geom_tile(width = .7, height = .7, linejoin = "bevel", color = "#dfe1e4") + 
+  scale_x_discrete(labels = ~ ifelse(str_detect(., "\\d"), "", .)) + 
+  labs(
+    fill = "Downdloaded",
+    x = NULL,
+    y = NULL
+  ) +
+  theme_minimal() + 
+  scale_fill_manual(values = c("#ebedf0", "#41c464")) +
+  theme(
+    axis.text = element_text(size = 11),
+    legend.position = "bottom"
+  )
+```
 
-```{r cars_visdat, dev='png'}
+
+## Handling missing data
+
+```{r}
+#| label: fig-cars_visdat
+
 load("data/cars_data.RData")
 names_to_select <- cars_data %>% 
   names %>% 
@@ -96,7 +98,9 @@ cars_data %>%
   )
 ```
 
-```{r impute_knn}
+```{r}
+#| label: tbl-impute_knn
+
 c("nyari_gumi_meret ~ brand + evjarat + sajat_tomeg",
   "nyari_gumi_meret2 ~ brand + evjarat + sajat_tomeg",
   "nyari_gumi_meret3 ~ brand + evjarat + sajat_tomeg",
@@ -119,30 +123,26 @@ c("nyari_gumi_meret ~ brand + evjarat + sajat_tomeg",
   summarise(predictors = str_c(predictors, collapse = ", ")) %>% 
   set_names("Imputed variable", "Predictors") %>% 
   mutate_all(str_to_sentence) %>% 
-  table_output(align = c("l", "l"))
+  knitr::kable()
 ```
 
 ```{r}
 load("data/mca.RData")
 ```
 
-## Dimension reduction {#mca}
+## Dimension reduction
 
-`r granatlib::md_insert("markdown/dimension-reduction.md")`
+## Removing outliers
 
-## Removing outliers {#outlier}
-
-`r granatlib::md_insert("markdown/removing-outliers.md")`
-
-## Explanatory data analyses {#eda}
-
-`r granatlib::md_insert("markdown/explanatory-data-analyses1.md")`
+## Explanatory data analyses
 
 ```{r}
 load("data/setup.RData")
 ```
 
-```{r price_stats}
+```{r}
+#| label: tbl-price_stats
+
 df %>% 
   mutate(
     qb = lubridate::floor_date(date, "quarter"),
@@ -158,15 +158,13 @@ df %>%
                 Mean = mean(price),
                 Median = median(price),
                 `Standard deviation` = sd(price),
-                Skeness = moments::skewness(price),
+                Skewness = moments::skewness(price),
                 Kurtosis = moments::kurtosis(price),
   ) %>% 
   arrange(as.character(Quarter)) %>% 
   mutate_at(2:4, format, big.mark = ",") %>% 
-  table_output()
+  knitr::kable()
 ```
-
-`r granatlib::md_insert("markdown/explanatory-data-analyses2.md")`
 
 ```{r}
 load("data/cars_data_imputed.RData")
@@ -187,7 +185,9 @@ duration_df <- prices_df %>%
   )
 ```
 
-```{r surv_curve, fig.height=4, fig.width=10}
+```{r}
+#| label: fig-surv_curve
+
 km_df <- duration_df %>% 
   mutate(
     qb = lubridate::floor_date(date_start, "quarter"),
@@ -216,13 +216,10 @@ ggsurvplot(
 
 # Methodology
 
-`r granatlib::md_insert("markdown/methodology.md")`
 
-## Determining the market price {#price}
+## Determining the market price
 
-`r granatlib::md_insert("markdown/determining-the-market-price1.md")`
-
-```{r runtime}
+```{r tbl-runtime}
 runtime_df <- tibble::tribble(
   ~ model, ~ runtime,
   "boost_tree", 66280,
@@ -271,22 +268,13 @@ base_tune %>%
     runtime = format(runtime, big.mark = ",")
   ) %>% 
   rename(Model = 1, `Runtime (seconds)` = runtime) %>% 
-  table_output()
+  knitr::kable()
 ```
 
-`r granatlib::md_insert("markdown/determining-the-market-price2.md")`
 
-## Survival analysis {#surv}
+# Predicting the price-to-value
 
-`r granatlib::md_insert("markdown/survival-analysis.md")`
-
-# Results {#res}
-
-## Predicting the price-to-value
-
-`r granatlib::md_insert("markdown/predicting-the-price-to-value1.md")`
-
-```{r tune_result, fig.height=3}
+```{r}
 testing_tune <- base_tune %>% 
   mutate(
     best = map(tune, show_best, metric = "rsq", n = 1),
@@ -317,6 +305,11 @@ validation_tune <- base_predict_folds2_df %>%
   rename(model = name) %>% 
   pivot_longer(-1) %>% 
   separate(name, c("set", "indicator"), "_")
+```
+
+
+```{r}
+#| label: fig-tune_result
 
 bind_rows(testing_tune, validation_tune) %>% 
   pivot_wider(names_from = indicator) %>% 
@@ -336,10 +329,12 @@ bind_rows(testing_tune, validation_tune) %>%
   theme(legend.position = "bottom")
 ```
 
-`r granatlib::md_insert("markdown/predicting-the-price-to-value2.md")`
-
-```{r vfm_stats}
+```{r}
 load("data/surv_raw_df.RData")
+```
+
+```{r}
+#| label: tbl-vfm_stats
 
 surv_raw_df %>% 
   mutate(
@@ -363,14 +358,14 @@ surv_raw_df %>%
   ) %>% 
   mutate_at(2:6, ~ scales::percent(. - 1, .01)) %>% 
   arrange(desc(Quarter)) %>% 
-  table_output()
+  knitr::kable()
 ```
 
-## Results from survival analysis {#surv_result}
+## Results from survival analysis
 
-`r granatlib::md_insert("markdown/results-from-survival-analysis1.md")`
+```{r}
+#| label: fig-cvfit
 
-```{r cvfit, fig.height=3}
 load("data/surv_raw_df.RData")
 
 n_used <- 1e4
@@ -409,8 +404,6 @@ fit_1se <- glmnet(x, y, family = "cox", lambda = cvfit$lambda.1se)
 
 plot(cvfit)
 ```
-
-`r granatlib::md_insert("markdown/results-from-survival-analysis2.md")`
 
 ```{r}
 surv_cv_df <- total_surv_df %>% 
@@ -467,7 +460,9 @@ fit_cox_r <- coef_1se_r %>%
   coxph(formula = Surv(duration, sold) ~ .)
 ```
 
-```{r coefs, fig.height=9}
+```{r}
+#| label: fig-coefs
+
 full_join(tidy(fit_cox, conf.int = T), tidy(fit_cox_r, conf.int = T), by = "term") %>% 
   filter(!is.na(estimate.x) & !is.na(estimate.y)) %>% 
   pivot_longer(-term) %>% 
@@ -492,7 +487,7 @@ full_join(tidy(fit_cox, conf.int = T), tidy(fit_cox_r, conf.int = T), by = "term
   )
 ```
 
-`r granatlib::md_insert("markdown/results-from-survival-analysis3.md")`
+
 
 ```{r}
 predict_quantile_prob <- function(.fit, .data, .probs = c(.25, .5, .75), .keep_predictor = TRUE) {
@@ -573,7 +568,9 @@ cox_design_df <- fit_1se %>%
   select(.data = total_surv_df, duration, sold)
 ```
 
-```{r plotmo_valueformoney}
+```{r}
+#| label: fig-plotmo_valueformoney
+
 cox_design_df %>% 
   partial_effect_data("price_diff", integer = FALSE, cut_quantile = c(0, 1), n = 100) %>% 
   predict_quantile_prob(.fit = fit_cox, seq(from = .1, to = .9, by = .1)) %>% 
@@ -595,7 +592,7 @@ cox_design_df %>%
   scale_color_manual(values = c("black", "red2"))
 ```
 
-```{r results='hide'}
+```{r}
 survfit(formula = Surv(duration, sold) ~ amerikai_modell, data = total_surv_df) %>% 
   broom::tidy() %>% 
   group_by(strata) %>% 
@@ -603,7 +600,7 @@ survfit(formula = Surv(duration, sold) ~ amerikai_modell, data = total_surv_df) 
   slice_max(time, n = 1)
 ```
 
-```{r results='hide'}
+```{r}
 survfit(formula = Surv(duration, sold) ~ bemutato_jarmu, data = total_surv_df) %>% 
   broom::tidy() %>% 
   group_by(strata) %>% 
@@ -611,21 +608,7 @@ survfit(formula = Surv(duration, sold) ~ bemutato_jarmu, data = total_surv_df) %
   slice_max(time, n = 1)
 ```
 
-`r granatlib::md_insert("markdown/results-from-survival-analysis4.md")`
-
-# Conclusion {#con}
-
-`r granatlib::md_insert("markdown/conclusion.md")`
-
-# Discussion
-
-`r granatlib::md_insert("markdown/discussion.md")`
-
-# Appendix {-}
-
-# Download dates {#calendar}
-
-```{r calendar, fig.width=9, results='hide'}
+```{r}
 invisible(
   Sys.setlocale("LC_TIME", "C") # mac os specific language setup
 )
