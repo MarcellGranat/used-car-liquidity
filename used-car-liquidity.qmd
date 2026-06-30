@@ -238,7 +238,7 @@ NiceNameModel <- function(x) {
     x == "mlp" ~ "Single-hidden-layer neural network",
     x == "nearest_neighbor" ~ "K-Nearest Neighbor",
     x == "rand_forest" ~ "Random Forest",
-    x == "svm" ~ "Linear support vector machines",
+    x == "svm" ~ "RBF support vector machines",
     x == "tree" ~ "Regression tree",
     TRUE ~ x
   )

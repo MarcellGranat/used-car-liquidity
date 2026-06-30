@@ -44,6 +44,21 @@ vignettes/*.pdf
 data*
 markdown*
 
+# Robustness computed outputs (large rds/csv artifacts)
+robustness_data/
+runtime/
+
+# LaTeX build artifacts
+*.synctex.gz
+*.bbl
+
+# LLM Wiki vault (never commit upstream per CLAUDE.md; symlink on this machine)
+*-vault
+*-vault/
+
+# LaTeX PDF outputs
+bmc_*.pdf
+
 
 
 
