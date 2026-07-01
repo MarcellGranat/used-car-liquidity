@@ -95,7 +95,8 @@ models <- models %>% mutate(
     id %in% c("T1","T2","T3") ~ NA_real_,
     id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), hr),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), hr),
-    id %in% c("S3","S4") ~ NA_real_
+    id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), hr),
+    id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), hr)
   ),
   concordance = case_when(
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"), concordance),

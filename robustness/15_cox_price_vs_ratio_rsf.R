@@ -10,13 +10,16 @@ library(ranger)
 #   (C) Random Survival Forest (RSF via ranger) with price_diff
 #   (D) RSF with offer_price only
 #
-# (A) vs (B): does computing the ML fair-price ratio add discriminability over
-#   the raw asking price alone?
-# (C) vs (D): same question but under a non-parametric survival model.
-# (A) vs (C) / (B) vs (D): does Cox vs RSF matter when using the same price var?
-#
-# RSF does not produce a hazard ratio; we report Harrell's C (OOB concordance)
-# and permutation importance for the price variable.
+# RSF pseudo-HR: RSF does not assume proportional hazards so there is no single
+# constant HR. We compute a partial-dependence pseudo-HR:
+#   1. Fit RSF on a 50k subsample (write.forest=TRUE).
+#   2. At the median event time t*, predict cumulative hazard H(t*) for every
+#      observation under (a) observed price_var and (b) price_var + 1 SD.
+#   3. pseudo-HR = exp(mean_i[ log H_shifted(t*) - log H_obs(t*) ])
+# This is the average multiplicative change in instantaneous hazard per 1-SD
+# increase in the price variable, averaged across the covariate distribution.
+# It is comparable to the Cox per-1-SD HR but is a marginal average, not a
+# proportionality constant.
 
 message("Loading data ", Sys.time())
 load("data/surv_raw_df.RData")
@@ -77,19 +80,38 @@ fit_rsf <- function(.data, terms, price_var, label, num_trees = 50, n_sample = 5
   set.seed(123)
   if (nrow(design_df) > n_sample) design_df <- slice_sample(design_df, n = n_sample)
   message("    n=", nrow(design_df), " trees=", num_trees)
+
   rsf <- ranger(
     Surv(duration, sold) ~ .,
-    data        = design_df,
-    num.trees   = num_trees,
-    importance  = "permutation",
-    splitrule   = "logrank",
-    write.forest = FALSE,
-    verbose     = FALSE
+    data         = design_df,
+    num.trees    = num_trees,
+    importance   = "permutation",
+    splitrule    = "logrank",
+    write.forest = TRUE,   # needed for predict() to compute pseudo-HR
+    verbose      = FALSE
   )
-  vi_val <- if (price_var %in% names(rsf$variable.importance)) {
-    rsf$variable.importance[[price_var]]
-  } else NA_real_
+
+  # --- Partial-dependence pseudo-HR ------------------------------------------
+  # Shift price_var by +1 SD; compare cumulative hazard at median event time.
+  price_sd  <- sd(design_df[[price_var]], na.rm = TRUE)
+  t_med     <- median(design_df$duration[design_df$sold == TRUE])
+  t_med_idx <- which.min(abs(rsf$unique.death.times - t_med))
+
+  chf_obs <- predict(rsf, data = design_df)$chf[, t_med_idx]
+
+  design_shifted <- design_df
+  design_shifted[[price_var]] <- design_shifted[[price_var]] + price_sd
+  chf_shifted <- predict(rsf, data = design_shifted)$chf[, t_med_idx]
+
+  eps           <- 1e-10   # guard against log(0)
+  pseudo_log_hr <- mean(log(chf_shifted + eps) - log(chf_obs + eps), na.rm = TRUE)
+  pseudo_hr     <- exp(pseudo_log_hr)
+  message("    pseudo-HR (partial dep., +1 SD): ", round(pseudo_hr, 4))
+
+  vi_val       <- if (price_var %in% names(rsf$variable.importance))
+    rsf$variable.importance[[price_var]] else NA_real_
   n_events_val <- sum(design_df$sold, na.rm = TRUE)
+
   tibble(
     model        = sprintf("RSF (ranger, logrank, %d trees, n=%d)", num_trees, nrow(design_df)),
     price_var    = price_var,
@@ -98,7 +120,7 @@ fit_rsf <- function(.data, terms, price_var, label, num_trees = 50, n_sample = 5
     n_events     = n_events_val,
     n_terms      = length(terms),
     concordance  = round(1 - rsf$prediction.error, 4),
-    hr           = NA_real_,
+    hr           = round(pseudo_hr, 4),   # partial-dependence pseudo-HR
     hr_conf_low  = NA_real_,
     hr_conf_high = NA_real_,
     hr_pvalue    = NA_real_,
@@ -153,14 +175,17 @@ write_lines(
     "(D) RSF + offer_price: same features as (B), ranger setup identical to (C).",
     "    Tests whether the ratio adds information in a non-parametric model.",
     "",
-    "For RSF: no hazard ratio is reported (non-parametric model). Concordance (Harrell's C)",
-    "and permutation variable importance for the price variable are reported instead.",
-    "Higher vi_price_var = stronger effect of the price variable on survival discrimination.",
+    "For RSF: hr column contains the partial-dependence pseudo-HR (see header comment).",
+    "RSF does not assume proportional hazards, so this pseudo-HR is a marginal average",
+    "at the median event time, not a proportionality constant. It is comparable in",
+    "direction and magnitude to the Cox HR but should be interpreted as an average",
+    "effect rather than a constant multiplicative shift in hazard.",
+    "vi_price_var = permutation importance of the price variable.",
     "",
-    "Interpretation: if (A) concordance > (B) concordance, the ML ratio improves",
-    "discriminability in Cox. If (C) concordance > (A), RSF captures non-linearities",
-    "missed by Cox. If HR_A and HR_B are directionally consistent, the raw price",
-    "carries the same directional signal as the ratio."
+    "Interpretation: if (A) concordance > (B), the ML ratio improves discriminability.",
+    "If (C)/(D) pseudo-HR direction matches (A)/(B), Cox and RSF agree on the sign",
+    "of the price effect. Concordance comparison shows whether RSF gains from",
+    "relaxing the proportional hazards assumption."
   ),
   "robustness_data/15_cox_price_vs_ratio_rsf_note.txt"
 )
