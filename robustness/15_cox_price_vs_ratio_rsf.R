@@ -69,30 +69,33 @@ fit_cox <- function(.data, terms, price_var, label) {
   )
 }
 
-fit_rsf <- function(.data, terms, price_var, label, num_trees = 500) {
+fit_rsf <- function(.data, terms, price_var, label, num_trees = 50, n_sample = 5e4) {
   message("  Fitting RSF: ", label)
   design_df <- .data %>%
     dplyr::select(all_of(terms), duration, sold) %>%
     mutate(across(where(is.factor), droplevels))
   set.seed(123)
+  if (nrow(design_df) > n_sample) design_df <- slice_sample(design_df, n = n_sample)
+  message("    n=", nrow(design_df), " trees=", num_trees)
   rsf <- ranger(
     Surv(duration, sold) ~ .,
     data        = design_df,
     num.trees   = num_trees,
     importance  = "permutation",
     splitrule   = "logrank",
-    write.forest = FALSE,   # save memory; we only need concordance + VI
+    write.forest = FALSE,
     verbose     = FALSE
   )
   vi_val <- if (price_var %in% names(rsf$variable.importance)) {
     rsf$variable.importance[[price_var]]
   } else NA_real_
+  n_events_val <- sum(design_df$sold, na.rm = TRUE)
   tibble(
-    model        = "RSF (ranger, logrank, 500 trees)",
+    model        = sprintf("RSF (ranger, logrank, %d trees, n=%d)", num_trees, nrow(design_df)),
     price_var    = price_var,
     label        = label,
     n            = nrow(design_df),
-    n_events     = sum(.data$sold, na.rm = TRUE),
+    n_events     = n_events_val,
     n_terms      = length(terms),
     concordance  = round(1 - rsf$prediction.error, 4),
     hr           = NA_real_,
