@@ -77,6 +77,7 @@ models <- models %>% mutate(
     id == "T1" ~ pull_val(res_13, str_detect(method, "rolling"), rsq_mean),
     id == "T2" ~ pull_val(res_13, str_detect(method, "quarter"), rsq_mean),
     id == "T3" ~ pull_val(res_13, str_detect(method, "month"), rsq_mean),
+    id %in% c("S2", "S4") ~ NA_real_,  # offer_price only — no ML step in pipeline
     TRUE        ~ ml_rsq_baseline
   ),
   hr = case_when(
