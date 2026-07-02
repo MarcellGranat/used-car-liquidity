@@ -23,14 +23,22 @@ library(ranger)
 
 message("Loading data ", Sys.time())
 load("data/surv_raw_df.RData")
+censored_pop_df <- readRDS("robustness_data/censored_pop_knn_df.rds")
 message("Data loaded ", Sys.time())
 
 NON_PREDICTOR_COLS <- c("id", "date_start", "date_end", "duration", "sold")
 
-baseline_df <- mutate(surv_raw_df, sold = TRUE) %>%
+# Right-censored baseline (C2): sold population + censored population.
+# Consistent with the methodological decision that C2 is the base specification.
+baseline_df <- bind_rows(
+  mutate(surv_raw_df, sold = TRUE) %>% mutate(across(where(is.factor), as.character)),
+  censored_pop_df %>% mutate(across(where(is.factor), as.character))
+) %>%
+  mutate(across(where(is.character) & !any_of("id"), as.factor)) %>%
   mutate(across(where(is.factor), droplevels)) %>%
   drop_na()
-message("baseline_df n=", nrow(baseline_df))
+message("baseline_df (right-censored) n=", nrow(baseline_df))
+rm(censored_pop_df); invisible(gc())
 
 # Helper: LASSO term selection (same as published pipeline)
 select_cox_terms <- function(.data, exclude_vars = character(0), seed = 123, n_cv = 1e4) {

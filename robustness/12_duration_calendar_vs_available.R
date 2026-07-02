@@ -11,10 +11,15 @@ library(glmnet)
 # repost gaps, available_duration < calendar_duration. This check refits the
 # published Cox model under both definitions and compares price_diff HR and
 # concordance.
+#
+# Updated to use the right-censored baseline (C2) rather than the sold-only
+# (C1) assumption, per the methodological decision that C2 is more reasonable.
+# Censored population loaded from censored_pop_knn_df.rds (built by script 16).
 
 message("Loading data ", Sys.time())
-load("data/surv_raw_df.RData")         # surv_raw_df
-id_summary <- readRDS("robustness_data/00_id_summary.rds")  # n_obs per id
+load("data/surv_raw_df.RData")                          # surv_raw_df
+id_summary <- readRDS("robustness_data/00_id_summary.rds")
+censored_pop_df <- readRDS("robustness_data/censored_pop_knn_df.rds")
 message("Data loaded ", Sys.time())
 
 NON_PREDICTOR_COLS <- c("id", "date_start", "date_end", "duration", "sold")
@@ -25,10 +30,12 @@ select_cox_terms <- function(.data, seed = 123, n_cv = 1e4) {
   x_cv <- cv_df %>% select(-any_of(NON_PREDICTOR_COLS)) %>%
     recipes::recipe() %>% recipes::step_dummy(recipes::all_nominal()) %>%
     recipes::prep() %>% recipes::juice() %>% as.matrix()
-  y_cv <- cv_df %>% transmute(time = duration, status = sold) %>% as.matrix()
+  y_cv <- cv_df %>%
+    transmute(time = duration, status = as.integer(sold)) %>% as.matrix()
   cvfit <- cv.glmnet(x_cv, y_cv, family = "cox", type.measure = "C")
   x <- .data %>% filter(duration > 0) %>% select(-any_of(NON_PREDICTOR_COLS))
-  y <- .data %>% filter(duration > 0) %>% transmute(time = duration, status = sold) %>% as.matrix()
+  y <- .data %>% filter(duration > 0) %>%
+    transmute(time = duration, status = as.integer(sold)) %>% as.matrix()
   fit_1se <- glmnet(x, y, family = "cox", lambda = cvfit$lambda.1se)
   broom::tidy(fit_1se) %>% pull(term)
 }
@@ -45,11 +52,11 @@ fit_cox_scenario <- function(.data, label) {
   hr_row <- broom::tidy(fit, conf.int = TRUE, exponentiate = TRUE) %>%
     filter(term == "price_diff")
   tibble(
-    scenario     = label,
-    n            = fit$n,
-    n_events     = fit$nevent,
-    n_terms      = length(terms),
-    concordance  = round(fit$concordance["concordance"], 4),
+    scenario      = label,
+    n             = fit$n,
+    n_events      = fit$nevent,
+    n_terms       = length(terms),
+    concordance   = round(fit$concordance["concordance"], 4),
     hr_price_diff = if (nrow(hr_row) == 1) hr_row$estimate else NA_real_,
     hr_conf_low   = if (nrow(hr_row) == 1) hr_row$conf.low else NA_real_,
     hr_conf_high  = if (nrow(hr_row) == 1) hr_row$conf.high else NA_real_,
@@ -57,21 +64,29 @@ fit_cox_scenario <- function(.data, label) {
   )
 }
 
-# --- Scenario A: calendar duration (published approach) ---------------------
-baseline_df <- mutate(surv_raw_df, sold = TRUE) %>%
+# --- Build right-censored baseline (calendar duration) ----------------------
+sold_df <- mutate(surv_raw_df, sold = TRUE) %>%
+  mutate(across(where(is.factor), as.character))
+
+baseline_df <- bind_rows(
+  sold_df,
+  censored_pop_df %>% mutate(across(where(is.factor), as.character))
+) %>%
+  mutate(across(where(is.character) & !any_of("id"), as.factor)) %>%
   mutate(across(where(is.factor), droplevels)) %>%
   drop_na()
-message("Scenario A (calendar): n=", nrow(baseline_df))
+message("Scenario A (calendar, right-censored): n=", nrow(baseline_df))
 
 # --- Scenario B: available duration (count of scrape days present) ----------
+# For censored cars n_obs comes from id_summary (covers all cars in the panel).
 available_df <- baseline_df %>%
   left_join(id_summary %>% select(id, n_obs), by = "id") %>%
   filter(!is.na(n_obs), n_obs > 0) %>%
-  mutate(duration = n_obs) %>%         # replace calendar duration with scrape-day count
+  mutate(duration = n_obs) %>%
   select(-n_obs)
-message("Scenario B (available): n=", nrow(available_df))
+message("Scenario B (available, right-censored): n=", nrow(available_df))
 
-cat("\nDifference between calendar and available duration:\n")
+cat("\nDifference between calendar and available duration (right-censored baseline):\n")
 diff_df <- baseline_df %>%
   left_join(id_summary %>% select(id, n_obs), by = "id") %>%
   filter(!is.na(n_obs)) %>%
@@ -84,8 +99,8 @@ print(summary(diff_df$diff))
 cat("Cars with gap > 7 days:", sum(diff_df$diff > 7, na.rm = TRUE), "\n")
 
 message("Fitting Cox models...")
-result_a <- fit_cox_scenario(baseline_df, "calendar duration (date_end - date_start)")
-result_b <- fit_cox_scenario(available_df, "available duration (n_obs scrape days)")
+result_a <- fit_cox_scenario(baseline_df, "calendar duration (right-censored)")
+result_b <- fit_cox_scenario(available_df, "available duration (n_obs, right-censored)")
 
 comparison_df <- bind_rows(result_a, result_b)
 print(comparison_df)
@@ -97,19 +112,20 @@ write_lines(
   c(
     "Duration definition robustness -- note",
     "========================================",
-    "Calendar duration: as.numeric(date_end - date_start) -- the published approach.",
-    "  This equals the total calendar span from first to last observed listing date.",
-    "Available duration: n_obs -- the count of daily scrape snapshots in which the",
-    "  listing appeared. For cars with repost gaps, n_obs < calendar_duration.",
-    "  For continuously-listed cars, n_obs ≈ calendar_duration (scraper runs daily).",
+    "Both scenarios now use the right-censored baseline (C2): listings still",
+    "active at the final observation date are right-censored (sold=FALSE) rather",
+    "than treated as sold. Censored population from censored_pop_knn_df.rds.",
     "",
-    "Both scenarios use the same LASSO term selection, sold=TRUE for all,",
-    "and numeric covariate standardization. Cox model is unregularized coxph()",
-    "re-fit on the LASSO-selected terms (same as published pipeline).",
+    "Calendar duration (D1): as.numeric(date_end - date_start).",
+    "Available duration (D2): n_obs -- count of daily scrape snapshots present.",
+    "  For cars with repost gaps, n_obs < calendar_duration.",
+    "  For censored cars n_obs comes from id_summary (00_id_summary.rds).",
+    "",
+    "LASSO term selection, numeric covariate standardization, unregularized",
+    "coxph() refit -- same pipeline as the published Cox model.",
     "",
     "Interpretation: if HR and concordance are stable across the two duration",
-    "definitions, the main findings are robust to how listing exposure time is",
-    "measured."
+    "definitions, the main findings are robust to how listing exposure is measured."
   ),
   "robustness_data/12_duration_definition_note.txt"
 )

@@ -5,6 +5,9 @@ library(tidyverse)
 # Row group 1 = model aspect labels (what changes per column).
 # Row group 2 = ML R², HR (price variable, exponentiated), C-index.
 #
+# Baseline: C2 (right-censored). All imputation, duration, and survival-model
+# checks now also use the right-censored baseline (scripts 16, 17, updated 12, 15).
+#
 # Run from project root. Outputs:
 #   robustness_data/summary_table.csv   (wide, one col per model variant)
 #   robustness_data/summary_table.tex   (LaTeX tabular, landscape)
@@ -17,13 +20,13 @@ safe_csv <- function(p) if (file.exists(p)) read_csv(p, show_col_types = FALSE) 
 res_01     <- safe_csv("robustness_data/01_02_censoring_delisting_comparison.csv")
 res_03     <- safe_csv("robustness_data/03_price_change_comparison.csv")
 res_07_ml  <- safe_csv("robustness_data/07_imputation_ml_comparison.csv")
-res_07_cox <- safe_csv("robustness_data/07_imputation_cox_comparison.csv")
 res_08     <- safe_csv("robustness_data/08_ensemble_benchmark.csv")
 res_12     <- safe_csv("robustness_data/12_duration_definition_comparison.csv")
 res_13     <- safe_csv("robustness_data/13_month_vs_quarter_comparison.csv")
 res_14_ml  <- safe_csv("robustness_data/14_mice_imputation_ml_comparison.csv")
-res_14_cox <- safe_csv("robustness_data/14_mice_imputation_cox_comparison.csv")
 res_15     <- safe_csv("robustness_data/15_cox_price_vs_ratio_rsf.csv")
+res_16     <- safe_csv("robustness_data/16_imputation_rightcensored.csv")
+res_17     <- safe_csv("robustness_data/17_ensemble_rightcensored.csv")
 
 pull_val <- function(df, row_expr, col) {
   if (is.null(df)) return(NA_real_)
@@ -48,22 +51,24 @@ models <- tribble(
   "Price used",        "P2", "censored",                 "end−start",       "initial",          "KNN",                    "rolling",            "price_diff",        "Cox",
   "Price used",        "P3", "censored",                 "end−start",       "average",          "KNN",                    "rolling",            "price_diff",        "Cox",
   "Price used",        "P4", "censored",                 "end−start",       "final",            "KNN",                    "rolling",            "price_diff",        "Cox",
-  # Imputation checks (07 & 14)
-  "Imputation",        "I1", "sold only",                "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
-  "Imputation",        "I2", "sold only",                "end−start",       "last",             "median/mode + miss.",     "rolling",            "price_diff",        "Cox",
-  "Imputation",        "I3", "sold only",                "end−start",       "last",             "MICE (m=5)",             "rolling",            "price_diff",        "Cox",
-  # Duration definition (12)
-  "Duration",          "D1", "sold only",                "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
-  "Duration",          "D2", "sold only",                "days on site",    "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
+  # Imputation checks: right-censored baseline (script 16)
+  "Imputation",        "I1", "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
+  "Imputation",        "I2", "right-censored",           "end−start",       "last",             "median/mode + miss.",     "rolling",            "price_diff",        "Cox",
+  "Imputation",        "I3", "right-censored",           "end−start",       "last",             "MICE (m=5)",             "rolling",            "price_diff",        "Cox",
+  # Duration definition (script 12, right-censored)
+  "Duration",          "D1", "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
+  "Duration",          "D2", "right-censored",           "days on site",    "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
   # Time control in ML (13)
   "Time ctrl (ML)",   "T1",  "sold only",                "end−start",       "last",             "KNN",                    "rolling per chunk",  "—",                 "—",
   "Time ctrl (ML)",   "T2",  "sold only",                "end−start",       "last",             "KNN",                    "quarter dummy",      "—",                 "—",
   "Time ctrl (ML)",   "T3",  "sold only",                "end−start",       "last",             "KNN",                    "month dummy",        "—",                 "—",
-  # Price variable & survival model type (15)
-  "Survival model",   "S1",  "sold only",                "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
-  "Survival model",   "S2",  "sold only",                "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "Cox",
-  "Survival model",   "S3",  "sold only",                "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "RSF",
-  "Survival model",   "S4",  "sold only",                "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "RSF"
+  # Price variable & survival model type (script 15, right-censored)
+  "Survival model",   "S1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
+  "Survival model",   "S2",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "Cox",
+  "Survival model",   "S3",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "RSF",
+  "Survival model",   "S4",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "RSF",
+  # Ensemble ML (script 17, right-censored)
+  "Ensemble ML",      "E1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox"
 )
 
 # ---------------------------------------------------------------------------
@@ -77,7 +82,8 @@ models <- models %>% mutate(
     id == "T1" ~ pull_val(res_13, str_detect(method, "rolling"), rsq_mean),
     id == "T2" ~ pull_val(res_13, str_detect(method, "quarter"), rsq_mean),
     id == "T3" ~ pull_val(res_13, str_detect(method, "month"), rsq_mean),
-    id %in% c("S2", "S4") ~ NA_real_,  # offer_price only — no ML step in pipeline
+    id %in% c("S2", "S4") ~ NA_real_,   # offer_price only — no ML step
+    id == "E1" ~ NA_real_,   # ML R² not separately evaluated for the XGBoost+ranger simple average
     TRUE        ~ ml_rsq_baseline
   ),
   hr = case_when(
@@ -88,16 +94,21 @@ models <- models %>% mutate(
     id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"), hr_per_1sd),
     id == "P3" ~ pull_val(res_03, str_detect(scenario, "average"), hr_per_1sd),
     id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"), hr_per_1sd),
-    id == "I1" ~ pull_val(res_07_cox, imputation == "KNN (baseline)", hr_per_1sd),
-    id == "I2" ~ pull_val(res_07_cox, str_detect(imputation, "median"), hr_per_1sd),
-    id == "I3" ~ pull_val(res_14_cox, str_detect(imputation, "MICE"), hr_per_1sd),
+    # I1-I3: right-censored Cox (script 16)
+    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"), hr_per_1sd),
+    id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), hr_per_1sd),
+    id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"), hr_per_1sd),
+    # D1-D2: right-censored (script 12 updated)
     id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"), hr_price_diff),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), hr_price_diff),
     id %in% c("T1","T2","T3") ~ NA_real_,
+    # S1-S4: right-censored (script 15 updated)
     id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), hr),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), hr),
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), hr),
-    id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), hr)
+    id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), hr),
+    # E1: ensemble right-censored (script 17)
+    id == "E1" ~ pull_val(res_17, TRUE, hr_per_1sd)
   ),
   concordance = case_when(
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"), concordance),
@@ -107,14 +118,18 @@ models <- models %>% mutate(
     id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"), concordance),
     id == "P3" ~ pull_val(res_03, str_detect(scenario, "average"), concordance),
     id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"), concordance),
-    id %in% c("I1","I2","I3") ~ NA_real_,
+    # I1-I3: right-censored concordance (script 16)
+    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"), concordance),
+    id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), concordance),
+    id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"), concordance),
     id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"), concordance),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), concordance),
     id %in% c("T1","T2","T3") ~ NA_real_,
     id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), concordance),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), concordance),
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), concordance),
-    id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), concordance)
+    id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), concordance),
+    id == "E1" ~ pull_val(res_17, TRUE, concordance)
   )
 )
 
@@ -129,7 +144,6 @@ aspect_labels <- c(
   "ML R²", "HR", "Concordance"
 )
 
-# Build one row per aspect as a named vector, then bind
 make_row <- function(aspect_name, values) {
   tibble(Aspect = aspect_name, !!!setNames(as.list(values), models$id))
 }
@@ -151,15 +165,14 @@ wide_table <- bind_rows(
 # 5. Print to console
 # ---------------------------------------------------------------------------
 cat("\n=== ROBUSTNESS SUMMARY TABLE ===\n")
-cat("Group labels: C=Censoring | P=Price-used | I=Imputation | D=Duration | T=Time-ctrl | S=Survival-model\n")
+cat("Baseline: C2 (right-censored). Group labels: C=Censoring | P=Price-used | I=Imputation | D=Duration | T=Time-ctrl | S=Survival-model | E=Ensemble\n")
 
-# Print group header
 group_header <- c(
   "Aspect",
   setNames(models$group, models$id)
 ) %>% paste(collapse = " | ")
 cat(group_header, "\n")
-cat(strrep("-", 120), "\n")
+cat(strrep("-", 130), "\n")
 
 print(as.data.frame(wide_table), row.names = FALSE)
 
@@ -175,9 +188,8 @@ cat("\nSaved: robustness_data/summary_table.csv\n")
 # ---------------------------------------------------------------------------
 n_models <- nrow(models)
 
-# Column-group cmidrule spans
 group_col_ranges <- models %>%
-  mutate(col_idx = row_number() + 1L) %>%   # +1 for the Aspect column
+  mutate(col_idx = row_number() + 1L) %>%
   group_by(group) %>%
   summarise(first = min(col_idx), last = max(col_idx), .groups = "drop")
 
@@ -207,10 +219,11 @@ body_tex <- c(
 
 tex <- c(
   "% Auto-generated by robustness/summary_table.R",
+  "% Baseline: C2 (right-censored)",
   "\\begin{landscape}",
   "\\begin{table}[htbp]",
   "\\centering\\small",
-  sprintf("\\caption{Robustness checks: %d model variants}", n_models),
+  sprintf("\\caption{Robustness checks: %d model variants (baseline: C2, right-censored)}", n_models),
   "\\label{tab:robustness_summary}",
   sprintf("\\begin{tabular}{%s}", col_spec),
   "\\toprule",
