@@ -25,6 +25,7 @@ res_12     <- safe_csv("robustness_data/12_duration_definition_comparison.csv")
 res_13     <- safe_csv("robustness_data/13_month_vs_quarter_comparison.csv")
 res_14_ml  <- safe_csv("robustness_data/14_mice_imputation_ml_comparison.csv")
 res_15     <- safe_csv("robustness_data/15_cox_price_vs_ratio_rsf.csv")
+res_13_cox <- safe_csv("robustness_data/13_cox_quarter_month.csv")
 res_16     <- safe_csv("robustness_data/16_imputation_rightcensored.csv")
 res_17     <- safe_csv("robustness_data/17_ensemble_rightcensored.csv")
 
@@ -101,7 +102,10 @@ models <- models %>% mutate(
     # D1-D2: right-censored (script 12 updated)
     id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"), hr_price_diff),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), hr_price_diff),
-    id %in% c("T1","T2","T3") ~ NA_real_,
+    # T1 uses rolling-subsample fair prices = same as C2; T2/T3 use global model
+    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), hr_per_1sd),
+    id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), hr_per_1sd),
+    id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   hr_per_1sd),
     # S1-S4: right-censored (script 15 updated)
     id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), hr),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), hr),
@@ -124,7 +128,9 @@ models <- models %>% mutate(
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"), concordance),
     id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"), concordance),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), concordance),
-    id %in% c("T1","T2","T3") ~ NA_real_,
+    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), concordance),
+    id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), concordance),
+    id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   concordance),
     id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), concordance),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), concordance),
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), concordance),

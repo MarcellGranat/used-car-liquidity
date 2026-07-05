@@ -1,5 +1,7 @@
 library(tidyverse)
 library(tidymodels)
+library(survival)
+library(glmnet)
 
 # Extension of robustness/05_inflation_benchmark.R: the existing benchmark
 # uses listing QUARTER as the time-trend proxy in a single global XGBoost
@@ -154,6 +156,104 @@ print(comparison_df)
 
 dir.create("robustness_data", showWarnings = FALSE)
 write_csv(comparison_df, "robustness_data/13_month_vs_quarter_comparison.csv")
+
+# ---------------------------------------------------------------------------
+# Cox comparison: T2 (quarter fair price) and T3 (month fair price)
+# Right-censored baseline (C2); sold pop uses global-model fair prices,
+# censored pop reuses censored_pop_knn_df.rds (isolates ML time-ctrl choice).
+# ---------------------------------------------------------------------------
+message("Loading survival data ", Sys.time())
+load("data/surv_raw_df.RData")
+censored_pop_df <- readRDS("robustness_data/censored_pop_knn_df.rds")
+
+NON_PREDICTOR_COLS <- c("id", "date_start", "date_end", "duration", "sold")
+
+# Extract normalization params (log-price mean/sd) from a prepped recipe
+log_price_params <- function(rec) {
+  step <- Filter(function(s) inherits(s, "step_normalize"), rec$steps)[[1]]
+  list(mean = step$means[["price"]], sd = step$sds[["price"]])
+}
+
+# Predict fair prices for all cars using a global model
+fair_prices_from_model <- function(df_with_time, rec_prep_t, model_t) {
+  params  <- log_price_params(rec_prep_t)
+  baked_t <- bake(rec_prep_t, df_with_time)
+  pred_t  <- predict(model_t, new_data = baked_t)$.pred
+  df_with_time %>%
+    select(id) %>%
+    mutate(fair_price = exp(pred_t * params$sd + params$mean))
+}
+
+# Build right-censored survival df from global-model fair prices
+build_rc_df <- function(fair_price_df) {
+  sold_df <- surv_raw_df %>%
+    select(-fair_price, -price_diff) %>%
+    inner_join(fair_price_df, by = "id") %>%
+    mutate(price_diff = offer_price / fair_price, sold = TRUE) %>%
+    select(-fair_price)
+  bind_rows(
+    sold_df       %>% mutate(across(where(is.factor), as.character)),
+    censored_pop_df %>% mutate(across(where(is.factor), as.character))
+  ) %>%
+    mutate(across(where(is.character) & !any_of("id"), as.factor)) %>%
+    mutate(across(where(is.factor), droplevels)) %>%
+    drop_na()
+}
+
+select_cox_terms <- function(.data, seed = 123, n_cv = 1e4) {
+  set.seed(seed)
+  cv_df <- .data %>% filter(duration > 0) %>% sample_n(min(n_cv, nrow(.)))
+  x_cv  <- cv_df %>% select(-any_of(NON_PREDICTOR_COLS)) %>%
+    recipes::recipe() %>% recipes::step_dummy(recipes::all_nominal()) %>%
+    recipes::prep() %>% recipes::juice() %>% as.matrix()
+  y_cv  <- cv_df %>% transmute(time = duration, status = as.integer(sold)) %>% as.matrix()
+  cvfit <- cv.glmnet(x_cv, y_cv, family = "cox", type.measure = "C")
+  x     <- .data %>% filter(duration > 0) %>% select(-any_of(NON_PREDICTOR_COLS))
+  y     <- .data %>% filter(duration > 0) %>%
+    transmute(time = duration, status = as.integer(sold)) %>% as.matrix()
+  fit_1se <- glmnet(x, y, family = "cox", lambda = cvfit$lambda.1se)
+  broom::tidy(fit_1se) %>% pull(term)
+}
+
+fit_cox_rc <- function(rc_df, label) {
+  message("  LASSO + Cox: ", label)
+  terms         <- select_cox_terms(rc_df)
+  numeric_terms <- rc_df %>% select(all_of(terms)) %>% select(where(is.numeric)) %>% names()
+  design_df     <- rc_df %>%
+    select(all_of(terms), duration, sold) %>%
+    mutate(across(all_of(numeric_terms), ~ as.numeric(scale(.))))
+  fit    <- coxph(Surv(duration, sold) ~ ., data = design_df)
+  hr_row <- broom::tidy(fit, conf.int = TRUE, exponentiate = TRUE) %>% filter(term == "price_diff")
+  tibble(
+    label       = label,
+    n           = fit$n,
+    n_events    = fit$nevent,
+    hr_per_1sd  = hr_row$estimate,
+    conf_low    = hr_row$conf.low,
+    conf_high   = hr_row$conf.high,
+    p_value     = hr_row$p.value,
+    concordance = fit$concordance["concordance"]
+  )
+}
+
+message("T2: quarter fair prices + right-censored Cox ", Sys.time())
+fp_quarter   <- fair_prices_from_model(df_quarter, rec_prep_quarter, model_quarter)
+rc_quarter_df <- build_rc_df(fp_quarter)
+message("  n=", nrow(rc_quarter_df))
+result_cox_q <- fit_cox_rc(rc_quarter_df, "quarter model + right-censored Cox")
+rm(rc_quarter_df); invisible(gc())
+
+message("T3: month fair prices + right-censored Cox ", Sys.time())
+fp_month    <- fair_prices_from_model(df_month, rec_prep_month, model_month)
+rc_month_df <- build_rc_df(fp_month)
+message("  n=", nrow(rc_month_df))
+result_cox_m <- fit_cox_rc(rc_month_df, "month model + right-censored Cox")
+rm(rc_month_df); invisible(gc())
+
+cox_comparison_df <- bind_rows(result_cox_q, result_cox_m)
+print(cox_comparison_df)
+write_csv(cox_comparison_df, "robustness_data/13_cox_quarter_month.csv")
+message("Saved: robustness_data/13_cox_quarter_month.csv")
 
 write_lines(
   c(
