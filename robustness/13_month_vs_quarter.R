@@ -192,8 +192,8 @@ build_rc_df <- function(fair_price_df) {
     mutate(price_diff = offer_price / fair_price, sold = TRUE) %>%
     select(-fair_price)
   bind_rows(
-    sold_df       %>% mutate(across(where(is.factor), as.character)),
-    censored_pop_df %>% mutate(across(where(is.factor), as.character))
+    sold_df         %>% mutate(across(where(is.factor), as.character)),
+    censored_pop_df %>% select(-any_of("fair_price")) %>% mutate(across(where(is.factor), as.character))
   ) %>%
     mutate(across(where(is.character) & !any_of("id"), as.factor)) %>%
     mutate(across(where(is.factor), droplevels)) %>%
