@@ -177,11 +177,31 @@ rc_df <- bind_rows(
   mutate(across(where(is.factor), droplevels)) %>%
   drop_na()
 cat("Right-censored df: n=", nrow(rc_df), " sold=", sum(rc_df$sold), "\n")
-rm(sold_surv_df, censored_surv_df); invisible(gc())
+rm(censored_surv_df); invisible(gc())  # sold_surv_df kept for section 12
 
 # ---------------------------------------------------------------------------
 # 10. LASSO term selection
 # ---------------------------------------------------------------------------
+oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
+  set.seed(seed)
+  df    <- .data %>% filter(duration > 0)
+  n     <- nrow(df)
+  folds <- sample(rep(seq_len(k), length.out = n))
+  num_t <- df %>% select(all_of(terms)) %>% select(where(is.numeric)) %>% names()
+  oof_lp <- numeric(n)
+  for (fold in seq_len(k)) {
+    tr <- df[folds != fold, ]
+    te <- df[folds == fold, ]
+    ctrs <- setNames(sapply(num_t, function(v) mean(tr[[v]], na.rm = TRUE)), num_t)
+    sds  <- setNames(sapply(num_t, function(v) sd(tr[[v]],   na.rm = TRUE)), num_t)
+    tr_d <- tr %>% select(all_of(terms), duration, sold)
+    te_d <- te %>% select(all_of(terms), duration, sold)
+    for (v in num_t) { tr_d[[v]] <- (tr_d[[v]] - ctrs[[v]]) / sds[[v]]; te_d[[v]] <- (te_d[[v]] - ctrs[[v]]) / sds[[v]] }
+    oof_lp[folds == fold] <- predict(coxph(Surv(duration, sold) ~ ., data = tr_d), newdata = te_d, type = "lp")
+  }
+  concordance(Surv(df$duration, df$sold) ~ oof_lp)$concordance
+}
+
 select_cox_terms <- function(.data, seed = 123, n_cv = 1e4) {
   set.seed(seed)
   cv_df <- .data %>% filter(duration > 0) %>% sample_n(min(n_cv, nrow(.)))
@@ -211,6 +231,9 @@ design_df <- rc_df %>%
   mutate(across(all_of(numeric_terms), ~ as.numeric(scale(.))))
 
 fit    <- coxph(Surv(duration, sold) ~ ., data = design_df)
+message("OOS concordance (right-censored) ", Sys.time())
+conc_oos_rc <- oos_concordance_cox(rc_df, cox_terms)
+message("OOS concordance done ", Sys.time())
 hr_row <- broom::tidy(fit, conf.int = TRUE, exponentiate = TRUE) %>%
   filter(term == "price_diff")
 
@@ -225,15 +248,57 @@ result_df <- tibble(
   conf_low    = hr_row$conf.low,
   conf_high   = hr_row$conf.high,
   p_value     = hr_row$p.value,
-  concordance = fit$concordance["concordance"]
+  concordance = conc_oos_rc
 )
 
 print(result_df)
 
 # ---------------------------------------------------------------------------
-# 12. Save
+# 12. Sold-only Cox (no censored population)
+# ---------------------------------------------------------------------------
+sold_only_df <- sold_surv_df %>%
+  mutate(across(where(is.factor), as.character)) %>%
+  mutate(across(where(is.character) & !any_of("id"), as.factor)) %>%
+  mutate(across(where(is.factor), droplevels)) %>%
+  drop_na()
+cat("Sold-only df: n=", nrow(sold_only_df), "\n")
+
+message("LASSO term selection (sold-only) ", Sys.time())
+cox_terms_sold <- select_cox_terms(sold_only_df)
+cat("Selected", length(cox_terms_sold), "terms\n")
+
+message("Fitting Cox (sold-only) ", Sys.time())
+numeric_terms_sold <- sold_only_df %>% select(all_of(cox_terms_sold)) %>% select(where(is.numeric)) %>% names()
+design_sold_df <- sold_only_df %>%
+  select(all_of(cox_terms_sold), duration, sold) %>%
+  mutate(across(all_of(numeric_terms_sold), ~ as.numeric(scale(.))))
+
+fit_sold    <- coxph(Surv(duration, sold) ~ ., data = design_sold_df)
+message("OOS concordance (sold-only) ", Sys.time())
+conc_oos_sold <- oos_concordance_cox(sold_only_df, cox_terms_sold)
+message("OOS concordance done ", Sys.time())
+hr_row_sold <- broom::tidy(fit_sold, conf.int = TRUE, exponentiate = TRUE) %>%
+  filter(term == "price_diff")
+
+result_sold_df <- tibble(
+  scenario    = "duration-weighted avg price (sold only)",
+  ml_n        = ml_n,
+  ml_rsq      = round(ml_rsq, 4),
+  n           = fit_sold$n,
+  n_events    = fit_sold$nevent,
+  hr_per_1sd  = hr_row_sold$estimate,
+  se          = hr_row_sold$std.error,
+  conf_low    = hr_row_sold$conf.low,
+  conf_high   = hr_row_sold$conf.high,
+  p_value     = hr_row_sold$p.value,
+  concordance = conc_oos_sold
+)
+print(result_sold_df)
+
+# ---------------------------------------------------------------------------
+# 13. Save both rows
 # ---------------------------------------------------------------------------
 dir.create("robustness_data", showWarnings = FALSE)
-write_csv(result_df, "robustness_data/18_duration_weighted_price.csv")
+write_csv(bind_rows(result_df, result_sold_df), "robustness_data/18_duration_weighted_price.csv")
 message("Saved robustness_data/18_duration_weighted_price.csv")
 message("Done ", Sys.time())

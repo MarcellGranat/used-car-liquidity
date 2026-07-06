@@ -69,8 +69,9 @@ models <- tribble(
   "Survival model",   "S2",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "Cox",
   "Survival model",   "S3",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "RSF",
   "Survival model",   "S4",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "RSF",
-  # Duration-weighted average price (script 18, right-censored)
+  # Duration-weighted average price (script 18)
   "Price used",       "P5",  "right-censored",           "end−start",       "duration-wtd avg", "KNN",                    "rolling",            "price_diff",        "Cox",
+  "Price used",       "P6",  "sold only",                "end−start",       "duration-wtd avg", "KNN",                    "rolling",            "price_diff",        "Cox",
   # Ensemble ML (script 17, right-censored)
   "Ensemble ML",      "E1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox"
 )
@@ -88,7 +89,8 @@ models <- models %>% mutate(
     id == "T3" ~ pull_val(res_13, str_detect(method, "month"), rsq_mean),
     id %in% c("S2", "S4") ~ NA_real_,   # offer_price only — no ML step
     id == "E1" ~ NA_real_,   # ML R² not separately evaluated for the XGBoost+ranger simple average
-    id == "P5" ~ pull_val(res_18, TRUE, ml_rsq),
+    id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), ml_rsq),
+    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),     ml_rsq),
     TRUE        ~ ml_rsq_baseline
   ),
   hr = case_when(
@@ -117,8 +119,9 @@ models <- models %>% mutate(
     id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), hr),
     # E1: ensemble right-censored (script 17)
     id == "E1" ~ pull_val(res_17, TRUE, hr_per_1sd),
-    # P5: duration-weighted price (script 18)
-    id == "P5" ~ pull_val(res_18, TRUE, hr_per_1sd)
+    # P5/P6: duration-weighted price (script 18)
+    id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), hr_per_1sd),
+    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),      hr_per_1sd)
   ),
   concordance = case_when(
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"), concordance),
@@ -137,16 +140,18 @@ models <- models %>% mutate(
     id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), concordance),
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), concordance),
     id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   concordance),
-    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), concordance),
-    id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), concordance),
-    id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), concordance),
-    id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), concordance),
+    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), concordance_cv),
+    id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), concordance_cv),
+    id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), concordance_cv),
+    id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), concordance_cv),
     id == "E1" ~ pull_val(res_17, TRUE, concordance),
-    id == "P5" ~ pull_val(res_18, TRUE, concordance)
+    id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), concordance),
+    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),      concordance)
   ),
   # ML n: sold-population observations with ML fair prices
   ml_n = case_when(
-    id == "P5" ~ pull_val(res_18, TRUE, ml_n),
+    id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), ml_n),
+    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),     ml_n),
     id %in% c("T1","T2","T3") ~ pull_val(res_13, str_detect(method, "rolling"), n_obs),
     TRUE ~ 563479L   # main rolling-window pipeline (df nrow)
   ),
@@ -159,7 +164,8 @@ models <- models %>% mutate(
     id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"),          n),
     id == "P3" ~ pull_val(res_03, str_detect(scenario, "average"),          n),
     id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"),            n),
-    id == "P5" ~ pull_val(res_18, TRUE, n),
+    id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), n),
+    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),     n),
     id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    n),
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), n),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   n),
@@ -182,7 +188,8 @@ models <- models %>% mutate(
     id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"),          n_events),
     id == "P3" ~ pull_val(res_03, str_detect(scenario, "average"),          n_events),
     id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"),            n_events),
-    id == "P5" ~ pull_val(res_18, TRUE, n_events),
+    id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), n_events),
+    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),     n_events),
     id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    n_events),
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), n_events),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   n_events),

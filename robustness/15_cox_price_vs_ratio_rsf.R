@@ -40,6 +40,26 @@ baseline_df <- bind_rows(
 message("baseline_df (right-censored) n=", nrow(baseline_df))
 rm(censored_pop_df); invisible(gc())
 
+oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
+  set.seed(seed)
+  df    <- .data %>% filter(duration > 0)
+  n     <- nrow(df)
+  folds <- sample(rep(seq_len(k), length.out = n))
+  num_t <- df %>% dplyr::select(all_of(terms)) %>% dplyr::select(where(is.numeric)) %>% names()
+  oof_lp <- numeric(n)
+  for (fold in seq_len(k)) {
+    tr <- df[folds != fold, ]
+    te <- df[folds == fold, ]
+    ctrs <- setNames(sapply(num_t, function(v) mean(tr[[v]], na.rm = TRUE)), num_t)
+    sds  <- setNames(sapply(num_t, function(v) sd(tr[[v]],   na.rm = TRUE)), num_t)
+    tr_d <- tr %>% dplyr::select(all_of(terms), duration, sold)
+    te_d <- te %>% dplyr::select(all_of(terms), duration, sold)
+    for (v in num_t) { tr_d[[v]] <- (tr_d[[v]] - ctrs[[v]]) / sds[[v]]; te_d[[v]] <- (te_d[[v]] - ctrs[[v]]) / sds[[v]] }
+    oof_lp[folds == fold] <- predict(coxph(Surv(duration, sold) ~ ., data = tr_d), newdata = te_d, type = "lp")
+  }
+  concordance(Surv(df$duration, df$sold) ~ oof_lp)$concordance
+}
+
 # Helper: LASSO term selection (same as published pipeline)
 select_cox_terms <- function(.data, exclude_vars = character(0), seed = 123, n_cv = 1e4) {
   set.seed(seed)
@@ -56,27 +76,33 @@ select_cox_terms <- function(.data, exclude_vars = character(0), seed = 123, n_c
   broom::tidy(fit_1se) %>% pull(term)
 }
 
-fit_cox <- function(.data, terms, price_var, label) {
-  message("  Fitting Cox: ", label)
+fit_cox <- function(.data, terms, price_var, label, k = 5L) {
+  message("  Fitting Cox (full data): ", label)
   numeric_terms <- .data %>% dplyr::select(all_of(terms)) %>% dplyr::select(where(is.numeric)) %>% names()
   design_df <- .data %>%
     dplyr::select(all_of(terms), duration, sold) %>%
     mutate(across(all_of(numeric_terms), ~ as.numeric(scale(.))))
   fit <- coxph(Surv(duration, sold) ~ ., data = design_df)
   hr_row <- broom::tidy(fit, conf.int = TRUE, exponentiate = TRUE) %>% filter(term == price_var)
+
+  # k-fold OOF concordance on full data (consistent with all other scripts)
+  message("    OOS concordance (k=", k, ", n=", nrow(.data), ") ", Sys.time())
+  conc_cv <- oos_concordance_cox(.data, terms, k = k)
+
   tibble(
-    model       = "Cox (coxph)",
-    price_var   = price_var,
-    label       = label,
-    n           = fit$n,
-    n_events    = fit$nevent,
-    n_terms     = length(terms),
-    concordance = round(fit$concordance["concordance"], 4),
-    hr          = if (nrow(hr_row) == 1) hr_row$estimate   else NA_real_,
-    hr_conf_low = if (nrow(hr_row) == 1) hr_row$conf.low   else NA_real_,
-    hr_conf_high= if (nrow(hr_row) == 1) hr_row$conf.high  else NA_real_,
-    hr_pvalue   = if (nrow(hr_row) == 1) hr_row$p.value    else NA_real_,
-    vi_price_var = NA_real_
+    model          = "Cox (coxph)",
+    price_var      = price_var,
+    label          = label,
+    n              = fit$n,
+    n_events       = fit$nevent,
+    n_terms        = length(terms),
+    concordance    = round(fit$concordance["concordance"], 4),
+    concordance_cv = round(conc_cv, 4),
+    hr             = if (nrow(hr_row) == 1) hr_row$estimate   else NA_real_,
+    hr_conf_low    = if (nrow(hr_row) == 1) hr_row$conf.low   else NA_real_,
+    hr_conf_high   = if (nrow(hr_row) == 1) hr_row$conf.high  else NA_real_,
+    hr_pvalue      = if (nrow(hr_row) == 1) hr_row$p.value    else NA_real_,
+    vi_price_var   = NA_real_
   )
 }
 
@@ -121,18 +147,19 @@ fit_rsf <- function(.data, terms, price_var, label, num_trees = 50, n_sample = 5
   n_events_val <- sum(design_df$sold, na.rm = TRUE)
 
   tibble(
-    model        = sprintf("RSF (ranger, logrank, %d trees, n=%d)", num_trees, nrow(design_df)),
-    price_var    = price_var,
-    label        = label,
-    n            = nrow(design_df),
-    n_events     = n_events_val,
-    n_terms      = length(terms),
-    concordance  = round(1 - rsf$prediction.error, 4),
-    hr           = round(pseudo_hr, 4),   # partial-dependence pseudo-HR
-    hr_conf_low  = NA_real_,
-    hr_conf_high = NA_real_,
-    hr_pvalue    = NA_real_,
-    vi_price_var = vi_val
+    model          = sprintf("RSF (ranger, logrank, %d trees, n=%d)", num_trees, nrow(design_df)),
+    price_var      = price_var,
+    label          = label,
+    n              = nrow(design_df),
+    n_events       = n_events_val,
+    n_terms        = length(terms),
+    concordance    = round(1 - rsf$prediction.error, 4),
+    concordance_cv = round(1 - rsf$prediction.error, 4),  # OOB is already cross-validated
+    hr             = round(pseudo_hr, 4),   # partial-dependence pseudo-HR
+    hr_conf_low    = NA_real_,
+    hr_conf_high   = NA_real_,
+    hr_pvalue      = NA_real_,
+    vi_price_var   = vi_val
   )
 }
 

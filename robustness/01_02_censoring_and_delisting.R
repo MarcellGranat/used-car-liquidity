@@ -104,17 +104,39 @@ select_cox_terms <- function(.data, seed = 123, n_cv = 1e4) {
 cox_terms <- select_cox_terms(baseline_df)
 cat("Selected", length(cox_terms), "Cox terms from the baseline sample (reused for all scenarios).\n")
 
+oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
+  set.seed(seed)
+  df    <- .data %>% filter(duration > 0)
+  n     <- nrow(df)
+  folds <- sample(rep(seq_len(k), length.out = n))
+  num_t <- df %>% select(all_of(terms)) %>% select(where(is.numeric)) %>% names()
+  oof_lp <- numeric(n)
+  for (fold in seq_len(k)) {
+    tr <- df[folds != fold, ]
+    te <- df[folds == fold, ]
+    ctrs <- setNames(sapply(num_t, function(v) mean(tr[[v]], na.rm = TRUE)), num_t)
+    sds  <- setNames(sapply(num_t, function(v) sd(tr[[v]],   na.rm = TRUE)), num_t)
+    tr_d <- tr %>% select(all_of(terms), duration, sold)
+    te_d <- te %>% select(all_of(terms), duration, sold)
+    for (v in num_t) { tr_d[[v]] <- (tr_d[[v]] - ctrs[[v]]) / sds[[v]]; te_d[[v]] <- (te_d[[v]] - ctrs[[v]]) / sds[[v]] }
+    oof_lp[folds == fold] <- predict(coxph(Surv(duration, sold) ~ ., data = tr_d), newdata = te_d, type = "lp")
+  }
+  concordance(Surv(df$duration, df$sold) ~ oof_lp)$concordance
+}
+
 fit_scenario <- function(.data, terms, label) {
   design_df <- select(.data, all_of(terms), duration, sold) %>%
     mutate(across(where(is.numeric) & !any_of(c("duration", "sold")), ~ as.numeric(scale(.))))
   fit <- coxph(Surv(duration, sold) ~ ., data = design_df)
+  message("  OOS concordance: ", label, " ", Sys.time())
+  conc_oos <- oos_concordance_cox(.data, terms)
   hr <- broom::tidy(fit, conf.int = TRUE, exponentiate = TRUE) %>%
     filter(term == "price_diff") %>%
     transmute(
       scenario = label,
       n = fit$n, n_events = fit$nevent, n_censored = fit$n - fit$nevent,
       hr_per_1sd = estimate, se = std.error, conf.low, conf.high, p.value,
-      concordance = fit$concordance["concordance"]
+      concordance = conc_oos
     )
   hr
 }
