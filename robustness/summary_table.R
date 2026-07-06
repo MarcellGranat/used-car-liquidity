@@ -28,6 +28,7 @@ res_15     <- safe_csv("robustness_data/15_cox_price_vs_ratio_rsf.csv")
 res_13_cox <- safe_csv("robustness_data/13_cox_quarter_month.csv")
 res_16     <- safe_csv("robustness_data/16_imputation_rightcensored.csv")
 res_17     <- safe_csv("robustness_data/17_ensemble_rightcensored.csv")
+res_18     <- safe_csv("robustness_data/18_duration_weighted_price.csv")
 
 pull_val <- function(df, row_expr, col) {
   if (is.null(df)) return(NA_real_)
@@ -68,6 +69,8 @@ models <- tribble(
   "Survival model",   "S2",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "Cox",
   "Survival model",   "S3",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "RSF",
   "Survival model",   "S4",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "RSF",
+  # Duration-weighted average price (script 18, right-censored)
+  "Price used",       "P5",  "right-censored",           "end−start",       "duration-wtd avg", "KNN",                    "rolling",            "price_diff",        "Cox",
   # Ensemble ML (script 17, right-censored)
   "Ensemble ML",      "E1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox"
 )
@@ -85,6 +88,7 @@ models <- models %>% mutate(
     id == "T3" ~ pull_val(res_13, str_detect(method, "month"), rsq_mean),
     id %in% c("S2", "S4") ~ NA_real_,   # offer_price only — no ML step
     id == "E1" ~ NA_real_,   # ML R² not separately evaluated for the XGBoost+ranger simple average
+    id == "P5" ~ pull_val(res_18, TRUE, ml_rsq),
     TRUE        ~ ml_rsq_baseline
   ),
   hr = case_when(
@@ -112,7 +116,9 @@ models <- models %>% mutate(
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), hr),
     id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), hr),
     # E1: ensemble right-censored (script 17)
-    id == "E1" ~ pull_val(res_17, TRUE, hr_per_1sd)
+    id == "E1" ~ pull_val(res_17, TRUE, hr_per_1sd),
+    # P5: duration-weighted price (script 18)
+    id == "P5" ~ pull_val(res_18, TRUE, hr_per_1sd)
   ),
   concordance = case_when(
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"), concordance),
@@ -135,7 +141,55 @@ models <- models %>% mutate(
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), concordance),
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), concordance),
     id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), concordance),
-    id == "E1" ~ pull_val(res_17, TRUE, concordance)
+    id == "E1" ~ pull_val(res_17, TRUE, concordance),
+    id == "P5" ~ pull_val(res_18, TRUE, concordance)
+  ),
+  # ML n: sold-population observations with ML fair prices
+  ml_n = case_when(
+    id == "P5" ~ pull_val(res_18, TRUE, ml_n),
+    id %in% c("T1","T2","T3") ~ pull_val(res_13, str_detect(method, "rolling"), n_obs),
+    TRUE ~ 563479L   # main rolling-window pipeline (df nrow)
+  ),
+  # Cox model n (total rows) and n_events
+  cox_n = case_when(
+    id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"),       n),
+    id == "C2" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), n),
+    id == "C3" ~ pull_val(res_01, str_detect(scenario, "excluding"),        n),
+    id %in% c("P1","P2","P3","P4") ~ pull_val(res_03, str_detect(scenario, if_else(id=="P1","fixed",if_else(id=="P2","initial",if_else(id=="P3","average","final")))), n),
+    id == "P5" ~ pull_val(res_18, TRUE, n),
+    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    n),
+    id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), n),
+    id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   n),
+    id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"),  n),
+    id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), n),
+    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), n),
+    id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), n),
+    id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   n),
+    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), n),
+    id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), n),
+    id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), n),
+    id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), n),
+    id == "E1" ~ pull_val(res_17, TRUE, n)
+  ),
+  cox_events = case_when(
+    id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"),       n_events),
+    id == "C2" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), n_events),
+    id == "C3" ~ pull_val(res_01, str_detect(scenario, "excluding"),        n_events),
+    id %in% c("P1","P2","P3","P4") ~ pull_val(res_03, str_detect(scenario, if_else(id=="P1","fixed",if_else(id=="P2","initial",if_else(id=="P3","average","final")))), n_events),
+    id == "P5" ~ pull_val(res_18, TRUE, n_events),
+    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    n_events),
+    id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), n_events),
+    id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   n_events),
+    id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"),  n_events),
+    id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), n_events),
+    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), n_events),
+    id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), n_events),
+    id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   n_events),
+    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), n_events),
+    id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), n_events),
+    id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), n_events),
+    id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), n_events),
+    id == "E1" ~ pull_val(res_17, TRUE, n_events)
   )
 )
 
@@ -144,9 +198,12 @@ models <- models %>% mutate(
 # ---------------------------------------------------------------------------
 fmt <- function(x, d = 3) ifelse(is.na(x), "—", formatC(round(x, d), digits = d, format = "f"))
 
+fmt_n <- function(x) ifelse(is.na(x), "—", formatC(as.integer(x), big.mark = ",", format = "d"))
+
 aspect_labels <- c(
   "Censoring", "Selling time", "Offer price", "Imputation",
   "Time ctrl (ML)", "Price variable", "Survival model",
+  "ML obs", "Cox obs", "Events",
   "ML R²", "HR", "Concordance"
 )
 
@@ -162,6 +219,9 @@ wide_table <- bind_rows(
   make_row("Time ctrl (ML)", models$time_ctrl),
   make_row("Price variable", models$price_var),
   make_row("Survival model", models$surv_model),
+  make_row("ML obs",         fmt_n(models$ml_n)),
+  make_row("Cox obs",        fmt_n(models$cox_n)),
+  make_row("Events",         fmt_n(models$cox_events)),
   make_row("ML R²",          fmt(models$ml_rsq)),
   make_row("HR",             fmt(models$hr)),
   make_row("Concordance",    fmt(models$concordance))
@@ -229,7 +289,7 @@ tex <- c(
   "\\begin{landscape}",
   "\\begin{table}[htbp]",
   "\\centering\\small",
-  sprintf("\\caption{Robustness checks: %d model variants (baseline: C2, right-censored)}", n_models),
+  sprintf("\\caption{Robustness checks: %d model variants (baseline: C2, right-censored). ML obs = ML training/prediction set size; Cox obs = total Cox model rows; Events = sold listings.}", n_models),
   "\\label{tab:robustness_summary}",
   sprintf("\\begin{tabular}{%s}", col_spec),
   "\\toprule",
