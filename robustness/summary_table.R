@@ -203,6 +203,53 @@ models <- models %>% mutate(
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), n_events),
     id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), n_events),
     id == "E1" ~ pull_val(res_17, TRUE, n_events)
+  ),
+  # Schoenfeld residuals PH test p-values (price_diff-specific and global)
+  ph_pval = case_when(
+    id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"),       ph_pval),
+    id == "C2" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), ph_pval),
+    id == "C3" ~ pull_val(res_01, str_detect(scenario, "excluding"),        ph_pval),
+    id == "P1" ~ pull_val(res_03, str_detect(scenario, "fixed-price"),      ph_pval),
+    id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"),          ph_pval),
+    id == "P3" ~ pull_val(res_03, str_detect(scenario, "average"),          ph_pval),
+    id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"),            ph_pval),
+    id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"),  ph_pval),
+    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),       ph_pval),
+    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    ph_pval),
+    id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), ph_pval),
+    id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   ph_pval),
+    id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"),  ph_pval),
+    id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), ph_pval),
+    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), ph_pval),
+    id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), ph_pval),
+    id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   ph_pval),
+    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), ph_pval),
+    id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), ph_pval),
+    id %in% c("S3","S4") ~ NA_real_,
+    id == "E1" ~ pull_val(res_17, TRUE, ph_pval)
+  ),
+  ph_global = case_when(
+    id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"),       ph_global),
+    id == "C2" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), ph_global),
+    id == "C3" ~ pull_val(res_01, str_detect(scenario, "excluding"),        ph_global),
+    id == "P1" ~ pull_val(res_03, str_detect(scenario, "fixed-price"),      ph_global),
+    id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"),          ph_global),
+    id == "P3" ~ pull_val(res_03, str_detect(scenario, "average"),          ph_global),
+    id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"),            ph_global),
+    id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"),  ph_global),
+    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),       ph_global),
+    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    ph_global),
+    id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), ph_global),
+    id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   ph_global),
+    id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"),  ph_global),
+    id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), ph_global),
+    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), ph_global),
+    id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), ph_global),
+    id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   ph_global),
+    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), ph_global),
+    id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), ph_global),
+    id %in% c("S3","S4") ~ NA_real_,
+    id == "E1" ~ pull_val(res_17, TRUE, ph_global)
   )
 )
 
@@ -217,7 +264,8 @@ aspect_labels <- c(
   "Censoring", "Selling time", "Offer price", "Imputation",
   "Time ctrl (ML)", "Price variable", "Survival model",
   "ML obs", "Cox obs", "Events",
-  "ML R²", "HR", "Concordance"
+  "ML R²", "HR", "Concordance",
+  "PH p (price_diff)", "PH p (global)"
 )
 
 make_row <- function(aspect_name, values) {
@@ -235,9 +283,11 @@ wide_table <- bind_rows(
   make_row("ML obs",         fmt_n(models$ml_n)),
   make_row("Cox obs",        fmt_n(models$cox_n)),
   make_row("Events",         fmt_n(models$cox_events)),
-  make_row("ML R²",          fmt(models$ml_rsq)),
-  make_row("HR",             fmt(models$hr)),
-  make_row("Concordance",    fmt(models$concordance))
+  make_row("ML R²",               fmt(models$ml_rsq)),
+  make_row("HR",                  fmt(models$hr)),
+  make_row("Concordance",         fmt(models$concordance)),
+  make_row("PH p (price_diff)",   fmt(models$ph_pval,  d = 4)),
+  make_row("PH p (global)",       fmt(models$ph_global, d = 4))
 )
 
 # ---------------------------------------------------------------------------

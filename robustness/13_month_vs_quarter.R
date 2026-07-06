@@ -244,7 +244,10 @@ fit_cox_rc <- function(rc_df, label) {
     mutate(across(all_of(numeric_terms), ~ as.numeric(scale(.))))
   fit    <- coxph(Surv(duration, sold) ~ ., data = design_df)
   message("  OOS concordance: ", label, " ", Sys.time())
-  conc_oos <- oos_concordance_cox(rc_df, terms)
+  conc_oos  <- oos_concordance_cox(rc_df, terms)
+  ph        <- tryCatch(cox.zph(fit), error = function(e) NULL)
+  ph_price  <- if (!is.null(ph)) ph$table["price_diff", "p"] else NA_real_
+  ph_global <- if (!is.null(ph)) ph$table["GLOBAL",     "p"] else NA_real_
   hr_row <- broom::tidy(fit, conf.int = TRUE, exponentiate = TRUE) %>% filter(term == "price_diff")
   tibble(
     label       = label,
@@ -254,7 +257,9 @@ fit_cox_rc <- function(rc_df, label) {
     conf_low    = hr_row$conf.low,
     conf_high   = hr_row$conf.high,
     p_value     = hr_row$p.value,
-    concordance = conc_oos
+    concordance = conc_oos,
+    ph_pval     = ph_price,
+    ph_global   = ph_global
   )
 }
 

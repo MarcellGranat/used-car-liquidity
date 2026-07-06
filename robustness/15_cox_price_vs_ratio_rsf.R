@@ -89,6 +89,9 @@ fit_cox <- function(.data, terms, price_var, label, k = 5L) {
   message("    OOS concordance (k=", k, ", n=", nrow(.data), ") ", Sys.time())
   conc_cv <- oos_concordance_cox(.data, terms, k = k)
 
+  ph        <- tryCatch(cox.zph(fit), error = function(e) NULL)
+  ph_price  <- if (!is.null(ph)) ph$table["price_diff", "p"] else NA_real_
+  ph_global <- if (!is.null(ph)) ph$table["GLOBAL",     "p"] else NA_real_
   tibble(
     model          = "Cox (coxph)",
     price_var      = price_var,
@@ -102,7 +105,9 @@ fit_cox <- function(.data, terms, price_var, label, k = 5L) {
     hr_conf_low    = if (nrow(hr_row) == 1) hr_row$conf.low   else NA_real_,
     hr_conf_high   = if (nrow(hr_row) == 1) hr_row$conf.high  else NA_real_,
     hr_pvalue      = if (nrow(hr_row) == 1) hr_row$p.value    else NA_real_,
-    vi_price_var   = NA_real_
+    vi_price_var   = NA_real_,
+    ph_pval        = ph_price,
+    ph_global      = ph_global
   )
 }
 
@@ -159,7 +164,9 @@ fit_rsf <- function(.data, terms, price_var, label, num_trees = 50, n_sample = 5
     hr_conf_low    = NA_real_,
     hr_conf_high   = NA_real_,
     hr_pvalue      = NA_real_,
-    vi_price_var   = vi_val
+    vi_price_var   = vi_val,
+    ph_pval        = NA_real_,   # PH assumption not applicable to RSF
+    ph_global      = NA_real_
   )
 }
 

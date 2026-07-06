@@ -70,7 +70,10 @@ fit_cox_scenario <- function(.data, label) {
     mutate(across(all_of(numeric_terms), ~ as.numeric(scale(.))))
   fit <- coxph(Surv(duration, sold) ~ ., data = design_df)
   message("  OOS concordance: ", label, " ", Sys.time())
-  conc_oos <- oos_concordance_cox(.data, terms)
+  conc_oos  <- oos_concordance_cox(.data, terms)
+  ph        <- tryCatch(cox.zph(fit), error = function(e) NULL)
+  ph_price  <- if (!is.null(ph)) ph$table["price_diff", "p"] else NA_real_
+  ph_global <- if (!is.null(ph)) ph$table["GLOBAL",     "p"] else NA_real_
   hr_row <- broom::tidy(fit, conf.int = TRUE, exponentiate = TRUE) %>%
     filter(term == "price_diff")
   tibble(
@@ -82,7 +85,9 @@ fit_cox_scenario <- function(.data, label) {
     hr_price_diff = if (nrow(hr_row) == 1) hr_row$estimate else NA_real_,
     hr_conf_low   = if (nrow(hr_row) == 1) hr_row$conf.low else NA_real_,
     hr_conf_high  = if (nrow(hr_row) == 1) hr_row$conf.high else NA_real_,
-    hr_pvalue     = if (nrow(hr_row) == 1) hr_row$p.value else NA_real_
+    hr_pvalue     = if (nrow(hr_row) == 1) hr_row$p.value else NA_real_,
+    ph_pval       = ph_price,
+    ph_global     = ph_global
   )
 }
 

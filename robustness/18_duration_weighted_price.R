@@ -233,6 +233,9 @@ design_df <- rc_df %>%
 fit    <- coxph(Surv(duration, sold) ~ ., data = design_df)
 message("OOS concordance (right-censored) ", Sys.time())
 conc_oos_rc <- oos_concordance_cox(rc_df, cox_terms)
+ph_rc        <- tryCatch(cox.zph(fit), error = function(e) NULL)
+ph_price_rc  <- if (!is.null(ph_rc)) ph_rc$table["price_diff", "p"] else NA_real_
+ph_global_rc <- if (!is.null(ph_rc)) ph_rc$table["GLOBAL",     "p"] else NA_real_
 message("OOS concordance done ", Sys.time())
 hr_row <- broom::tidy(fit, conf.int = TRUE, exponentiate = TRUE) %>%
   filter(term == "price_diff")
@@ -248,7 +251,9 @@ result_df <- tibble(
   conf_low    = hr_row$conf.low,
   conf_high   = hr_row$conf.high,
   p_value     = hr_row$p.value,
-  concordance = conc_oos_rc
+  concordance = conc_oos_rc,
+  ph_pval     = ph_price_rc,
+  ph_global   = ph_global_rc
 )
 
 print(result_df)
@@ -275,7 +280,10 @@ design_sold_df <- sold_only_df %>%
 
 fit_sold    <- coxph(Surv(duration, sold) ~ ., data = design_sold_df)
 message("OOS concordance (sold-only) ", Sys.time())
-conc_oos_sold <- oos_concordance_cox(sold_only_df, cox_terms_sold)
+conc_oos_sold  <- oos_concordance_cox(sold_only_df, cox_terms_sold)
+ph_sold        <- tryCatch(cox.zph(fit_sold), error = function(e) NULL)
+ph_price_sold  <- if (!is.null(ph_sold)) ph_sold$table["price_diff", "p"] else NA_real_
+ph_global_sold <- if (!is.null(ph_sold)) ph_sold$table["GLOBAL",     "p"] else NA_real_
 message("OOS concordance done ", Sys.time())
 hr_row_sold <- broom::tidy(fit_sold, conf.int = TRUE, exponentiate = TRUE) %>%
   filter(term == "price_diff")
@@ -291,7 +299,9 @@ result_sold_df <- tibble(
   conf_low    = hr_row_sold$conf.low,
   conf_high   = hr_row_sold$conf.high,
   p_value     = hr_row_sold$p.value,
-  concordance = conc_oos_sold
+  concordance = conc_oos_sold,
+  ph_pval     = ph_price_sold,
+  ph_global   = ph_global_sold
 )
 print(result_sold_df)
 
