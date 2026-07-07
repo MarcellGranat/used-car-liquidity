@@ -133,31 +133,35 @@ plot_df <- expand.grid(
   ) %>%
   dplyr::select(-t_idx, -p_idx)
 
-# --- Compute label positions programmatically ---------------------------------
-# For each probability level, find the day at which sell_prob first exceeds
-# that level at price_pct = 90 % (fair price minus 10 %)
 LABEL_BREAKS <- c(0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90)
-p90_col       <- which.min(abs(PRICE_GRID - 0.90))
-prob_at_p90   <- 1 - surv_mat[, p90_col]
 
-label_df <- tibble(
-  prob  = LABEL_BREAKS,
-  days  = sapply(LABEL_BREAKS, function(p) {
-    idx <- which(prob_at_p90 >= p)
-    if (length(idx) == 0) T_MAX else T_GRID[idx[1]]
-  }),
-  price_pct = PRICE_GRID[p90_col] * 100,
-  label = paste0(round(LABEL_BREAKS * 100), "%")
-)
+# --- Compute label positions: one point per contour, spread across x ----------
+# For each probability p, find where the contour crosses at a reference time t
+# chosen to spread labels naturally across the visible area.
+REF_DAYS <- c(5, 8, 12, 20, 35, 55, 90, 140)   # one per LABEL_BREAKS (20–90 %)
+
+label_df <- purrr::map2_dfr(LABEL_BREAKS, REF_DAYS, function(p, ref_t) {
+  t_idx <- which.min(abs(T_GRID - ref_t))
+  probs  <- 1 - surv_mat[t_idx, ]           # sell_prob at ref_t across price grid
+  j      <- which(probs >= p)[1]            # leftmost price where prob >= p
+  if (is.na(j) || j > N_PRICE) return(NULL)
+  tibble(
+    prob      = p,
+    days      = T_GRID[t_idx],
+    price_pct = PRICE_GRID[j] * 100,
+    label     = paste0(round(p * 100), "%")
+  )
+})
 
 # --- Figure 7 contour plot ----------------------------------------------------
 PROB_BREAKS <- c(0, LABEL_BREAKS, 1)
 
-# Colour ramp: dark violet -> medium purple -> pale periwinkle (9 fill levels)
-FILL_COLS <- colorRampPalette(
+# Colour ramp: pale/white (low probability) -> dark violet (high probability)
+# Reversed vs. a typical scale so dark = "many cars have sold" (matches paper)
+FILL_COLS <- rev(colorRampPalette(
   c("#1A0040", "#430085", "#7040B0", "#9B70CC",
     "#BDA0E0", "#D3C0EE", "#E5D8F5", "#F0EAF9", "#F8F4FC")
-)(length(PROB_BREAKS) - 1)
+)(length(PROB_BREAKS) - 1))
 
 p <- ggplot(plot_df, aes(x = price_pct, y = days, z = sell_prob)) +
   geom_contour_filled(breaks = PROB_BREAKS, show.legend = FALSE) +
@@ -170,8 +174,8 @@ p <- ggplot(plot_df, aes(x = price_pct, y = days, z = sell_prob)) +
     data        = label_df,
     aes(x = price_pct, y = days, label = label),
     inherit.aes = FALSE,
-    color       = "white", size = 3, fontface = "bold", hjust = 0,
-    nudge_x     = 3
+    color       = "white", size = 3, fontface = "bold",
+    hjust = 0, nudge_x = 3, nudge_y = 2
   ) +
   scale_fill_manual(values = FILL_COLS) +
   scale_x_continuous(
