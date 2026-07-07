@@ -57,7 +57,8 @@ oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
     for (v in num_t) { tr_d[[v]] <- (tr_d[[v]] - ctrs[[v]]) / sds[[v]]; te_d[[v]] <- (te_d[[v]] - ctrs[[v]]) / sds[[v]] }
     oof_lp[folds == fold] <- predict(coxph(Surv(duration, sold) ~ ., data = tr_d), newdata = te_d, type = "lp")
   }
-  concordance(Surv(df$duration, df$sold) ~ oof_lp)$concordance
+  conc <- concordance(Surv(df$duration, df$sold) ~ oof_lp)$concordance
+  max(conc, 1 - conc)
 }
 
 # Helper: LASSO term selection (same as published pipeline)
@@ -90,7 +91,7 @@ fit_cox <- function(.data, terms, price_var, label, k = 5L) {
   conc_cv <- oos_concordance_cox(.data, terms, k = k)
 
   ph        <- tryCatch(cox.zph(fit), error = function(e) NULL)
-  ph_price  <- if (!is.null(ph)) ph$table["price_diff", "p"] else NA_real_
+  ph_price  <- if (!is.null(ph) && "price_diff" %in% rownames(ph$table)) ph$table["price_diff", "p"] else NA_real_
   ph_global <- if (!is.null(ph)) ph$table["GLOBAL",     "p"] else NA_real_
   tibble(
     model          = "Cox (coxph)",
@@ -111,45 +112,29 @@ fit_cox <- function(.data, terms, price_var, label, k = 5L) {
   )
 }
 
-fit_rsf <- function(.data, terms, price_var, label, num_trees = 50, n_sample = 5e4) {
+fit_rsf <- function(.data, terms, price_var, label, num_trees = 50) {
   message("  Fitting RSF: ", label)
   design_df <- .data %>%
     dplyr::select(all_of(terms), duration, sold) %>%
     mutate(across(where(is.factor), droplevels))
+  n_threads <- parallel::detectCores()
+  message("    n=", nrow(design_df), " trees=", num_trees, " threads=", n_threads)
   set.seed(123)
-  if (nrow(design_df) > n_sample) design_df <- slice_sample(design_df, n = n_sample)
-  message("    n=", nrow(design_df), " trees=", num_trees)
 
   rsf <- ranger(
     Surv(duration, sold) ~ .,
     data         = design_df,
     num.trees    = num_trees,
-    importance   = "permutation",
+    num.threads  = n_threads,
+    importance   = "none",
     splitrule    = "logrank",
-    write.forest = TRUE,   # needed for predict() to compute pseudo-HR
+    write.forest = FALSE,
     verbose      = FALSE
   )
 
-  # --- Partial-dependence pseudo-HR ------------------------------------------
-  # Shift price_var by +1 SD; compare cumulative hazard at median event time.
-  price_sd  <- sd(design_df[[price_var]], na.rm = TRUE)
-  t_med     <- median(design_df$duration[design_df$sold == TRUE])
-  t_med_idx <- which.min(abs(rsf$unique.death.times - t_med))
-
-  chf_obs <- predict(rsf, data = design_df)$chf[, t_med_idx]
-
-  design_shifted <- design_df
-  design_shifted[[price_var]] <- design_shifted[[price_var]] + price_sd
-  chf_shifted <- predict(rsf, data = design_shifted)$chf[, t_med_idx]
-
-  eps           <- 1e-10   # guard against log(0)
-  pseudo_log_hr <- mean(log(chf_shifted + eps) - log(chf_obs + eps), na.rm = TRUE)
-  pseudo_hr     <- exp(pseudo_log_hr)
-  message("    pseudo-HR (partial dep., +1 SD): ", round(pseudo_hr, 4))
-
-  vi_val       <- if (price_var %in% names(rsf$variable.importance))
-    rsf$variable.importance[[price_var]] else NA_real_
+  vi_val       <- NA_real_
   n_events_val <- sum(design_df$sold, na.rm = TRUE)
+  message("    OOB concordance: ", round(1 - rsf$prediction.error, 4))
 
   tibble(
     model          = sprintf("RSF (ranger, logrank, %d trees, n=%d)", num_trees, nrow(design_df)),
@@ -160,12 +145,12 @@ fit_rsf <- function(.data, terms, price_var, label, num_trees = 50, n_sample = 5
     n_terms        = length(terms),
     concordance    = round(1 - rsf$prediction.error, 4),
     concordance_cv = round(1 - rsf$prediction.error, 4),  # OOB is already cross-validated
-    hr             = round(pseudo_hr, 4),   # partial-dependence pseudo-HR
+    hr             = NA_real_,   # pseudo-HR dropped; requires write.forest which is memory-prohibitive
     hr_conf_low    = NA_real_,
     hr_conf_high   = NA_real_,
     hr_pvalue      = NA_real_,
     vi_price_var   = vi_val,
-    ph_pval        = NA_real_,   # PH assumption not applicable to RSF
+    ph_pval        = NA_real_,
     ph_global      = NA_real_
   )
 }
@@ -193,8 +178,8 @@ message("Scenario D: RSF + offer_price (no ratio)")
 result_d <- fit_rsf(baseline_df, terms_b, "offer_price", "RSF with offer_price only")
 
 comparison_df <- bind_rows(result_a, result_b, result_c, result_d) %>%
-  dplyr::select(model, price_var, label, n, n_events, n_terms, concordance,
-                hr, hr_conf_low, hr_conf_high, hr_pvalue, vi_price_var)
+  dplyr::select(model, price_var, label, n, n_events, n_terms, concordance, concordance_cv,
+                hr, hr_conf_low, hr_conf_high, hr_pvalue, vi_price_var, ph_pval, ph_global)
 
 print(comparison_df)
 

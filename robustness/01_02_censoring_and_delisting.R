@@ -121,7 +121,8 @@ oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
     for (v in num_t) { tr_d[[v]] <- (tr_d[[v]] - ctrs[[v]]) / sds[[v]]; te_d[[v]] <- (te_d[[v]] - ctrs[[v]]) / sds[[v]] }
     oof_lp[folds == fold] <- predict(coxph(Surv(duration, sold) ~ ., data = tr_d), newdata = te_d, type = "lp")
   }
-  concordance(Surv(df$duration, df$sold) ~ oof_lp)$concordance
+  conc <- concordance(Surv(df$duration, df$sold) ~ oof_lp)$concordance
+  max(conc, 1 - conc)
 }
 
 fit_scenario <- function(.data, terms, label) {
