@@ -155,12 +155,12 @@ rsf_op <- fit_rsf(terms_op, "offer_price")
 # Partial-dependence median for RSF.
 # ref_full must include fair_price and offer_price (for covariate consistency).
 # model_terms: only those columns are passed to predict().
-rsf_median_pd <- function(rsf_fit, ref_full, price_col, price_vals, model_terms) {
+rsf_median_pd <- function(rsf_fit, ref_full, price_col, price_vals, model_terms,
+                           raw_out_name = NULL) {
   ref <- ref_full %>% mutate(across(where(is.factor), droplevels))
   raw_med <- vapply(seq_along(price_vals), function(i) {
     pd <- ref
     pd[[price_col]] <- price_vals[i]
-    # Keep offer_price / price_diff internally consistent per row
     if (price_col == "price_diff" && "offer_price" %in% names(pd) && "fair_price" %in% names(ref)) {
       pd[["offer_price"]] <- price_vals[i] * ref[["fair_price"]]
     }
@@ -177,13 +177,17 @@ rsf_median_pd <- function(rsf_fit, ref_full, price_col, price_vals, model_terms)
     t2 <- tvec[idx + 1L]; s2 <- svec[idx + 1L]
     t1 + (t2 - t1) * (0.5 - s1) / (s2 - s1)
   }, numeric(1))
-  # LOESS smooth then isotonic regression to enforce physical monotone constraint
+  # Optionally export raw medians for diagnostics
+  if (!is.null(raw_out_name)) {
+    tibble(price_pct = price_vals * 100, raw_days = raw_med) %>%
+      write_csv(paste0("robustness_data/", raw_out_name, "_raw_med.csv"))
+  }
+  # LOESS smooth only — no isotonic forcing; the U-shape is a genuine RSF signal
   valid <- which(!is.na(raw_med))
   out   <- raw_med
   if (length(valid) > 10) {
-    lo      <- loess(raw_med[valid] ~ PRICE_GRID[valid], span = 0.65)
-    lo_vals <- pmax(0, predict(lo))
-    out[valid] <- isoreg(PRICE_GRID[valid], lo_vals)$yf
+    lo         <- loess(raw_med[valid] ~ PRICE_GRID[valid], span = 0.45)
+    out[valid] <- pmax(0, predict(lo))
   }
   out
 }
@@ -220,10 +224,12 @@ median_lines_df <- bind_rows(
          model = "Cox + price ratio (C=0.593)"),
   tibble(price_pct = PRICE_GRID * 100,
          days = rsf_median_pd(rsf_op, ref_op, "offer_price",
-                              PRICE_GRID * median_fair_price, terms_op),
+                              PRICE_GRID * median_fair_price, terms_op,
+                              raw_out_name = "rsf_op"),
          model = "RSF + offer price (C=0.613)"),
   tibble(price_pct = PRICE_GRID * 100,
-         days = rsf_median_pd(rsf_pd, ref_pd, "price_diff", PRICE_GRID, terms_pd),
+         days = rsf_median_pd(rsf_pd, ref_pd, "price_diff", PRICE_GRID, terms_pd,
+                              raw_out_name = "rsf_pd"),
          model = "RSF + price ratio (C=0.626)")
 )
 message("Predictions done ", Sys.time())
