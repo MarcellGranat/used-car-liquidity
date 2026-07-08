@@ -10,8 +10,12 @@ library(ranger)
 #   (1) Cox + price_diff   C=0.593  [published baseline]
 #   (2) RSF + offer_price  C=0.613  [2nd-best overall]
 #   (3) RSF + price_diff   C=0.626  [best overall]
-# For RSF+offer_price the x-axis is reconstructed via:
-#   offer_price = price_diff × median(fair_price)
+#   (4) Cox 90-110%        C=0.580  [restricted range]
+#   (5) RSF 90-110%        C=0.577  [restricted range]
+#
+# Lines (1)-(3) are loaded from the cached fig7_median_lines.csv to avoid
+# refitting the two expensive RSF models. Only the Cox full model is refit
+# (fast, needed for the background contour). Lines (4)-(5) are computed fresh.
 
 message("Loading data ", Sys.time())
 load("data/surv_raw_df.RData")
@@ -45,15 +49,10 @@ select_cox_terms <- function(.data, exclude_vars = character(0), seed = 123L, n_
   glmnet(x, y, family = "cox", lambda = cvfit$lambda.1se) %>% broom::tidy() %>% pull(term)
 }
 
-# ── Term selection ─────────────────────────────────────────────────────────────
+# ── Term selection (price_diff only — offer_price model not needed here) ───────
 message("Selecting terms: price_diff model ", Sys.time())
-terms_pd <- select_cox_terms(baseline_df)                         # price_diff terms
+terms_pd <- select_cox_terms(baseline_df)
 message("  n=", length(terms_pd))
-
-message("Selecting terms: offer_price model ", Sys.time())
-terms_op <- select_cox_terms(baseline_df, exclude_vars = "price_diff")
-if (!"offer_price" %in% terms_op) terms_op <- c(terms_op, "offer_price")
-message("  n=", length(terms_op))
 
 # ── Cox baseline (price_diff) — used for the background contour ────────────────
 num_pd   <- baseline_df %>% dplyr::select(all_of(terms_pd)) %>% dplyr::select(where(is.numeric)) %>% names()
@@ -70,9 +69,9 @@ N_PRICE    <- length(PRICE_GRID)
 T_MAX      <- 300L
 T_GRID     <- 0L:T_MAX
 
-fac_all <- baseline_df %>% dplyr::select(any_of(union(terms_pd, terms_op))) %>%
+fac_all <- baseline_df %>% dplyr::select(any_of(terms_pd)) %>%
   dplyr::select(where(is.factor)) %>% names()
-log_all <- baseline_df %>% dplyr::select(any_of(union(terms_pd, terms_op))) %>%
+log_all <- baseline_df %>% dplyr::select(any_of(terms_pd)) %>%
   dplyr::select(where(is.logical)) %>% names()
 
 fac_modes <- setNames(lapply(fac_all, function(v) {
@@ -124,32 +123,9 @@ surv_mat  <- vapply(seq_len(N_PRICE), function(j) {
   stepfun(sf_cox$time, c(1, sf_cox$surv[, j]))(T_GRID)
 }, numeric(length(T_GRID)))
 
-# ── RSF fits (100k subsample, write.forest=TRUE for predict) ──────────────────
-RSF_N <- min(1e5L, nrow(baseline_df))
-
-fit_rsf <- function(terms, label) {
-  set.seed(123)
-  samp <- baseline_df %>%
-    dplyr::select(all_of(terms), duration, sold) %>%
-    sample_n(RSF_N) %>%
-    mutate(across(where(is.factor), droplevels))
-  message("Fitting RSF ", label, " (n=", RSF_N, ") ", Sys.time())
-  rsf <- ranger(
-    Surv(duration, sold) ~ .,
-    data         = samp,
-    num.trees    = 100L,
-    num.threads  = parallel::detectCores(),
-    importance   = "none",
-    splitrule    = "logrank",
-    write.forest = TRUE,
-    verbose      = FALSE
-  )
-  message("  OOB concordance: ", round(1 - rsf$prediction.error, 4))
-  rsf
-}
-
-rsf_pd <- fit_rsf(terms_pd, "price_diff")
-rsf_op <- fit_rsf(terms_op, "offer_price")
+# ── Load cached median lines for the 3 previously computed full models ─────────
+# (Cox+price_diff, RSF+offer_price, RSF+price_diff — from the last successful run)
+cached_lines <- read_csv("robustness_data/fig7_median_lines.csv", show_col_types = FALSE)
 
 # ── RSF median predictions ────────────────────────────────────────────────────
 # Partial-dependence median for RSF.
@@ -192,31 +168,15 @@ rsf_median_pd <- function(rsf_fit, ref_full, price_col, price_vals, model_terms,
   out
 }
 
-cox_median <- function(surv_mat) {
+cox_median <- function(sm) {
   vapply(seq_len(N_PRICE), function(j) {
-    t_cross <- T_GRID[surv_mat[, j] <= 0.5]
+    t_cross <- T_GRID[sm[, j] <= 0.5]
     if (length(t_cross) == 0) NA_real_ else as.numeric(t_cross[1])
   }, numeric(1))
 }
 
-# Reference rows for partial dependence: include fair_price and both price columns
-# so the PD function can keep offer_price / price_diff consistent when varying one.
-set.seed(42)
-REF_N <- 500L
 extra_cols <- c("fair_price", "offer_price", "price_diff")
-
-ref_pd <- baseline_df %>%
-  dplyr::select(all_of(union(terms_pd, extra_cols))) %>%
-  mutate(across(where(is.factor), droplevels)) %>%
-  sample_n(REF_N)
-
-ref_op <- baseline_df %>%
-  dplyr::select(all_of(union(terms_op, extra_cols))) %>%
-  mutate(across(where(is.factor), droplevels)) %>%
-  sample_n(REF_N)
-
-message("offer_price in terms_pd: ", "offer_price" %in% terms_pd)
-message("price_diff  in terms_op: ", "price_diff"  %in% terms_op)
+REF_N      <- 200L   # smaller ref set — PD is the bottleneck
 
 # ── R1/R2: models restricted to 90–110% price range ──────────────────────────
 range_df <- baseline_df %>% filter(price_diff >= 0.9, price_diff <= 1.1)
@@ -286,19 +246,9 @@ ref_r <- range_df %>%
   mutate(across(where(is.factor), droplevels)) %>%
   sample_n(REF_N)
 
-message("Partial-dependence medians ", Sys.time())
+message("Range RSF partial-dependence medians ", Sys.time())
 median_lines_df <- bind_rows(
-  tibble(price_pct = PRICE_GRID * 100, days = cox_median(surv_mat),
-         model = "Cox + price ratio (C=0.593)"),
-  tibble(price_pct = PRICE_GRID * 100,
-         days = rsf_median_pd(rsf_op, ref_op, "offer_price",
-                              PRICE_GRID * median_fair_price, terms_op,
-                              raw_out_name = "rsf_op"),
-         model = "RSF + offer price (C=0.613)"),
-  tibble(price_pct = PRICE_GRID * 100,
-         days = rsf_median_pd(rsf_pd, ref_pd, "price_diff", PRICE_GRID, terms_pd,
-                              raw_out_name = "rsf_pd"),
-         model = "RSF + price ratio (C=0.626)"),
+  cached_lines,   # Cox+price_diff, RSF+offer_price, RSF+price_diff from previous run
   tibble(price_pct = PRICE_GRID * 100, days = cox_median(surv_mat_r),
          model = "Cox 90-110% (C=0.580)"),
   tibble(price_pct = PRICE_GRID * 100,
@@ -377,8 +327,8 @@ p <- ggplot(plot_df, aes(x = price_pct, y = days, z = sell_prob)) +
   )
 
 dir.create("robustness_data", showWarnings = FALSE)
-write_csv(median_lines_df, "robustness_data/fig7_median_lines.csv")
-message("Saved fig7_median_lines.csv")
+write_csv(median_lines_df, "robustness_data/fig7_median_lines_5models.csv")
+message("Saved fig7_median_lines_5models.csv")
 ggsave("robustness_data/fig7_median_comparison.pdf", p, width = 7, height = 5.5)
 ggsave("robustness_data/fig7_median_comparison.png", p, width = 7, height = 5.5, dpi = 300)
 message("Saved fig7_median_comparison.pdf / .png")
