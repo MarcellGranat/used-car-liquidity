@@ -29,6 +29,7 @@ res_13_cox <- safe_csv("robustness_data/13_cox_quarter_month.csv")
 res_16     <- safe_csv("robustness_data/16_imputation_rightcensored.csv")
 res_17     <- safe_csv("robustness_data/17_ensemble_rightcensored.csv")
 res_18     <- safe_csv("robustness_data/18_duration_weighted_price.csv")
+res_19     <- safe_csv("robustness_data/19_price_range_90_110.csv")
 
 pull_val <- function(df, row_expr, col) {
   if (is.null(df)) return(NA_real_)
@@ -73,7 +74,10 @@ models <- tribble(
   "Price used",       "P5",  "right-censored",           "end−start",       "duration-wtd avg", "KNN",                    "rolling",            "price_diff",        "Cox",
   "Price used",       "P6",  "sold only",                "end−start",       "duration-wtd avg", "KNN",                    "rolling",            "price_diff",        "Cox",
   # Ensemble ML (script 17, right-censored)
-  "Ensemble ML",      "E1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox"
+  "Ensemble ML",      "E1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
+  # Price-range restriction: 90–110% only (script 19)
+  "Price range",      "R1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff (90–110%)", "Cox",
+  "Price range",      "R2",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff (90–110%)", "RSF"
 )
 
 # ---------------------------------------------------------------------------
@@ -89,6 +93,7 @@ models <- models %>% mutate(
     id == "T3" ~ pull_val(res_13, str_detect(method, "month"), rsq_mean),
     id %in% c("S2", "S4") ~ NA_real_,   # offer_price only — no ML step
     id == "E1" ~ NA_real_,   # ML R² not separately evaluated for the XGBoost+ranger simple average
+    id %in% c("R1","R2") ~ ml_rsq_baseline,
     id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), ml_rsq),
     id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),     ml_rsq),
     TRUE        ~ ml_rsq_baseline
@@ -121,7 +126,10 @@ models <- models %>% mutate(
     id == "E1" ~ pull_val(res_17, TRUE, hr_per_1sd),
     # P5/P6: duration-weighted price (script 18)
     id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), hr_per_1sd),
-    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),      hr_per_1sd)
+    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),      hr_per_1sd),
+    # R1/R2: price range 90-110% (script 19)
+    id == "R1" ~ pull_val(res_19, str_detect(scenario, "Cox"), hr_per_1sd),
+    id == "R2" ~ NA_real_
   ),
   concordance = case_when(
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"), concordance),
@@ -146,13 +154,16 @@ models <- models %>% mutate(
     id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), concordance_cv),
     id == "E1" ~ pull_val(res_17, TRUE, concordance),
     id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), concordance),
-    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),      concordance)
+    id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),      concordance),
+    id == "R1" ~ pull_val(res_19, str_detect(scenario, "Cox"), concordance_cv),
+    id == "R2" ~ pull_val(res_19, str_detect(scenario, "RSF"), concordance_cv)
   ),
   # ML n: sold-population observations with ML fair prices
   ml_n = case_when(
     id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), ml_n),
     id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),     ml_n),
     id %in% c("T1","T2","T3") ~ pull_val(res_13, str_detect(method, "rolling"), n_obs),
+    id %in% c("R1","R2") ~ 563479L,
     TRUE ~ 563479L   # main rolling-window pipeline (df nrow)
   ),
   # Cox model n (total rows) and n_events
@@ -178,7 +189,9 @@ models <- models %>% mutate(
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), n),
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), n),
     id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), n),
-    id == "E1" ~ pull_val(res_17, TRUE, n)
+    id == "E1" ~ pull_val(res_17, TRUE, n),
+    id == "R1" ~ pull_val(res_19, str_detect(scenario, "Cox"), n),
+    id == "R2" ~ pull_val(res_19, str_detect(scenario, "RSF"), n)
   ),
   cox_events = case_when(
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"),       n_events),
@@ -202,7 +215,9 @@ models <- models %>% mutate(
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), n_events),
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), n_events),
     id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), n_events),
-    id == "E1" ~ pull_val(res_17, TRUE, n_events)
+    id == "E1" ~ pull_val(res_17, TRUE, n_events),
+    id == "R1" ~ pull_val(res_19, str_detect(scenario, "Cox"), n_events),
+    id == "R2" ~ pull_val(res_19, str_detect(scenario, "RSF"), n_events)
   ),
   # Schoenfeld residuals PH test p-values (price_diff-specific and global)
   ph_pval = case_when(
@@ -226,7 +241,9 @@ models <- models %>% mutate(
     id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), ph_pval),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), ph_pval),
     id %in% c("S3","S4") ~ NA_real_,
-    id == "E1" ~ pull_val(res_17, TRUE, ph_pval)
+    id == "E1" ~ pull_val(res_17, TRUE, ph_pval),
+    id == "R1" ~ pull_val(res_19, str_detect(scenario, "Cox"), ph_pval),
+    id == "R2" ~ NA_real_
   ),
   ph_global = case_when(
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"),       ph_global),
@@ -249,7 +266,9 @@ models <- models %>% mutate(
     id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), ph_global),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), ph_global),
     id %in% c("S3","S4") ~ NA_real_,
-    id == "E1" ~ pull_val(res_17, TRUE, ph_global)
+    id == "E1" ~ pull_val(res_17, TRUE, ph_global),
+    id == "R1" ~ pull_val(res_19, str_detect(scenario, "Cox"), ph_global),
+    id == "R2" ~ NA_real_
   )
 )
 
