@@ -218,6 +218,74 @@ ref_op <- baseline_df %>%
 message("offer_price in terms_pd: ", "offer_price" %in% terms_pd)
 message("price_diff  in terms_op: ", "price_diff"  %in% terms_op)
 
+# ── R1/R2: models restricted to 90–110% price range ──────────────────────────
+range_df <- baseline_df %>% filter(price_diff >= 0.9, price_diff <= 1.1)
+message("range_df (90-110%) n=", nrow(range_df))
+
+message("Selecting terms (range 90-110%) ", Sys.time())
+terms_r    <- select_cox_terms(range_df)
+message("  n=", length(terms_r))
+
+num_r      <- range_df %>% dplyr::select(all_of(terms_r)) %>% dplyr::select(where(is.numeric)) %>% names()
+fac_r_cols <- range_df %>% dplyr::select(all_of(terms_r)) %>% dplyr::select(where(is.factor))  %>% names()
+log_r_cols <- range_df %>% dplyr::select(all_of(terms_r)) %>% dplyr::select(where(is.logical)) %>% names()
+
+design_r <- range_df %>%
+  dplyr::select(all_of(terms_r), duration, sold) %>%
+  mutate(across(all_of(num_r), ~ as.numeric(scale(.))))
+
+message("Fitting Cox (90-110%) ", Sys.time())
+cox_r <- coxph(Surv(duration, sold) ~ ., data = design_r)
+message("  concordance=", round(cox_r$concordance["concordance"], 4))
+
+# Newdata grid: medians/modes and scale stats from range_df
+scale_r_mn  <- setNames(sapply(num_r, function(v) mean(range_df[[v]], na.rm = TRUE)), num_r)
+scale_r_sd  <- setNames(sapply(num_r, function(v) sd(range_df[[v]],   na.rm = TRUE)), num_r)
+fac_modes_r <- setNames(lapply(fac_r_cols, function(v) {
+  tbl <- sort(table(range_df[[v]], useNA = "no"), decreasing = TRUE)
+  factor(names(tbl)[1], levels = levels(range_df[[v]]))
+}), fac_r_cols)
+log_modes_r <- setNames(lapply(log_r_cols, function(v) {
+  as.logical(names(which.max(table(range_df[[v]], useNA = "no"))))
+}), log_r_cols)
+
+nd_cox_r <- tibble(price_diff = PRICE_GRID)
+for (v in setdiff(num_r, "price_diff")) nd_cox_r[[v]] <- median(range_df[[v]], na.rm = TRUE)
+for (v in fac_r_cols) nd_cox_r[[v]] <- rep(fac_modes_r[[v]], N_PRICE)
+for (v in log_r_cols) nd_cox_r[[v]] <- rep(log_modes_r[[v]], N_PRICE)
+for (v in num_r)      nd_cox_r[[v]] <- (nd_cox_r[[v]] - scale_r_mn[[v]]) / scale_r_sd[[v]]
+nd_cox_r <- nd_cox_r %>% dplyr::select(all_of(terms_r))
+
+message("survfit Cox (90-110%) ", Sys.time())
+sf_cox_r   <- survfit(cox_r, newdata = nd_cox_r)
+surv_mat_r <- vapply(seq_len(N_PRICE), function(j) {
+  stepfun(sf_cox_r$time, c(1, sf_cox_r$surv[, j]))(T_GRID)
+}, numeric(length(T_GRID)))
+
+# RSF range: 100k subsample with write.forest for PD predictions
+message("Fitting RSF (90-110%) ", Sys.time())
+set.seed(42)
+rsf_r_samp <- range_df %>%
+  dplyr::select(all_of(terms_r), duration, sold) %>%
+  mutate(across(where(is.factor), droplevels)) %>%
+  sample_n(min(1e5L, nrow(range_df)))
+rsf_r <- ranger(
+  Surv(duration, sold) ~ .,
+  data         = rsf_r_samp,
+  num.trees    = 100L,
+  num.threads  = parallel::detectCores(),
+  importance   = "none",
+  splitrule    = "logrank",
+  write.forest = TRUE,
+  verbose      = FALSE
+)
+message("  OOB concordance: ", round(1 - rsf_r$prediction.error, 4))
+
+ref_r <- range_df %>%
+  dplyr::select(all_of(union(terms_r, extra_cols))) %>%
+  mutate(across(where(is.factor), droplevels)) %>%
+  sample_n(REF_N)
+
 message("Partial-dependence medians ", Sys.time())
 median_lines_df <- bind_rows(
   tibble(price_pct = PRICE_GRID * 100, days = cox_median(surv_mat),
@@ -230,7 +298,12 @@ median_lines_df <- bind_rows(
   tibble(price_pct = PRICE_GRID * 100,
          days = rsf_median_pd(rsf_pd, ref_pd, "price_diff", PRICE_GRID, terms_pd,
                               raw_out_name = "rsf_pd"),
-         model = "RSF + price ratio (C=0.626)")
+         model = "RSF + price ratio (C=0.626)"),
+  tibble(price_pct = PRICE_GRID * 100, days = cox_median(surv_mat_r),
+         model = "Cox 90-110% (C=0.580)"),
+  tibble(price_pct = PRICE_GRID * 100,
+         days = rsf_median_pd(rsf_r, ref_r, "price_diff", PRICE_GRID, terms_r),
+         model = "RSF 90-110% (C=0.577)")
 )
 message("Predictions done ", Sys.time())
 
@@ -254,17 +327,23 @@ plot_df <- expand.grid(t_idx = seq_along(T_GRID), p_idx = seq_len(N_PRICE)) %>%
 LINE_COLS  <- c(
   "Cox + price ratio (C=0.593)"  = "#FF4444",
   "RSF + offer price (C=0.613)"  = "#FFCC00",
-  "RSF + price ratio (C=0.626)"  = "#00CCFF"
+  "RSF + price ratio (C=0.626)"  = "#00CCFF",
+  "Cox 90-110% (C=0.580)"        = "#FF9900",
+  "RSF 90-110% (C=0.577)"        = "#CC66FF"
 )
 LINE_TYPES <- c(
   "Cox + price ratio (C=0.593)"  = "solid",
   "RSF + offer price (C=0.613)"  = "dashed",
-  "RSF + price ratio (C=0.626)"  = "solid"
+  "RSF + price ratio (C=0.626)"  = "solid",
+  "Cox 90-110% (C=0.580)"        = "dashed",
+  "RSF 90-110% (C=0.577)"        = "dotted"
 )
 LINE_SIZES <- c(
   "Cox + price ratio (C=0.593)"  = 1.0,
   "RSF + offer price (C=0.613)"  = 1.1,
-  "RSF + price ratio (C=0.626)"  = 1.4
+  "RSF + price ratio (C=0.626)"  = 1.4,
+  "Cox 90-110% (C=0.580)"        = 1.1,
+  "RSF 90-110% (C=0.577)"        = 1.3
 )
 
 p <- ggplot(plot_df, aes(x = price_pct, y = days, z = sell_prob)) +
