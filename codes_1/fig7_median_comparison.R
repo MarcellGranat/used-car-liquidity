@@ -292,6 +292,8 @@ p <- ggplot(plot_df, aes(x = price_pct, y = days, z = sell_prob)) +
   )
 
 dir.create("robustness_data", showWarnings = FALSE)
+write_csv(median_lines_df, "robustness_data/fig7_median_lines.csv")
+message("Saved fig7_median_lines.csv")
 ggsave("robustness_data/fig7_median_comparison.pdf", p, width = 7, height = 5.5)
 ggsave("robustness_data/fig7_median_comparison.png", p, width = 7, height = 5.5, dpi = 300)
 message("Saved fig7_median_comparison.pdf / .png")
