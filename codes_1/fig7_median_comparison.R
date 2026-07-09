@@ -7,15 +7,15 @@ library(ranger)
 # models ranked by OOS concordance. Background filled contour from Cox baseline.
 #
 # Models (all on C2 right-censored baseline, price_diff x-axis):
-#   (1) Cox + price_diff   C=0.593  [published baseline]
-#   (2) RSF + offer_price  C=0.613  [2nd-best overall]
-#   (3) RSF + price_diff   C=0.626  [best overall]
-#   (4) Cox 90-110%        C=0.580  [restricted range]
-#   (5) RSF 90-110%        C=0.577  [restricted range]
+#   S1  Cox + price_diff   C=0.593  [published baseline]
+#   S4  RSF + offer_price  C=0.613  [2nd-best overall]
+#   S3  RSF + price_diff   C=0.626  [best overall]
+#   R1  Cox, 5-95th pctile restricted range
+#   R2  RSF + price_diff, 5-95th pctile restricted range
 #
-# Lines (1)-(3) are loaded from the cached fig7_median_lines.csv to avoid
-# refitting the two expensive RSF models. Only the Cox full model is refit
-# (fast, needed for the background contour). Lines (4)-(5) are computed fresh.
+# S1/S3/S4 loaded from cached fig7_median_lines.csv (avoids refitting expensive RSFs).
+# Only the Cox full model is refit (fast, needed for background contour).
+# R1/R2 are computed fresh using the 5-95th percentile trim (article approach).
 
 message("Loading data ", Sys.time())
 load("data/surv_raw_df.RData")
@@ -125,7 +125,14 @@ surv_mat  <- vapply(seq_len(N_PRICE), function(j) {
 
 # ── Load cached median lines for the 3 previously computed full models ─────────
 # (Cox+price_diff, RSF+offer_price, RSF+price_diff — from the last successful run)
-cached_lines <- read_csv("robustness_data/fig7_median_lines.csv", show_col_types = FALSE)
+# Recode verbose names to short IDs used in the summary table:
+#   S1 = Cox + price_diff, S3 = RSF + price_diff, S4 = RSF + offer_price
+cached_lines <- read_csv("robustness_data/fig7_median_lines.csv", show_col_types = FALSE) %>%
+  mutate(model = recode(model,
+    "Cox + price ratio (C=0.593)"  = "S1",
+    "RSF + price ratio (C=0.626)"  = "S3",
+    "RSF + offer price (C=0.613)"  = "S4"
+  ))
 
 # ── RSF median predictions ────────────────────────────────────────────────────
 # Partial-dependence median for RSF.
@@ -178,11 +185,14 @@ cox_median <- function(sm) {
 extra_cols <- c("fair_price", "offer_price", "price_diff")
 REF_N      <- 200L   # smaller ref set — PD is the bottleneck
 
-# ── R1/R2: models restricted to 90–110% price range ──────────────────────────
-range_df <- baseline_df %>% filter(price_diff >= 0.9, price_diff <= 1.1)
-message("range_df (90-110%) n=", nrow(range_df))
+# ── R1/R2: models restricted to the 5th–95th percentile of price_diff ─────────
+# Article approach: remove the 5% lowest and 5% highest price ratios
+q05      <- quantile(baseline_df$price_diff, 0.05)
+q95      <- quantile(baseline_df$price_diff, 0.95)
+range_df <- baseline_df %>% filter(price_diff >= q05, price_diff <= q95)
+message(sprintf("range_df (5-95%% pctile: %.3f–%.3f) n=%d", q05, q95, nrow(range_df)))
 
-message("Selecting terms (range 90-110%) ", Sys.time())
+message("Selecting terms (range 5-95%) ", Sys.time())
 terms_r    <- select_cox_terms(range_df)
 message("  n=", length(terms_r))
 
@@ -194,7 +204,7 @@ design_r <- range_df %>%
   dplyr::select(all_of(terms_r), duration, sold) %>%
   mutate(across(all_of(num_r), ~ as.numeric(scale(.))))
 
-message("Fitting Cox (90-110%) ", Sys.time())
+message("Fitting Cox (5-95%) ", Sys.time())
 cox_r <- coxph(Surv(duration, sold) ~ ., data = design_r)
 message("  concordance=", round(cox_r$concordance["concordance"], 4))
 
@@ -223,7 +233,7 @@ surv_mat_r <- vapply(seq_len(N_PRICE), function(j) {
 }, numeric(length(T_GRID)))
 
 # RSF range: 100k subsample with write.forest for PD predictions
-message("Fitting RSF (90-110%) ", Sys.time())
+message("Fitting RSF (5-95%) ", Sys.time())
 set.seed(42)
 rsf_r_samp <- range_df %>%
   dplyr::select(all_of(terms_r), duration, sold) %>%
@@ -248,12 +258,11 @@ ref_r <- range_df %>%
 
 message("Range RSF partial-dependence medians ", Sys.time())
 median_lines_df <- bind_rows(
-  cached_lines,   # Cox+price_diff, RSF+offer_price, RSF+price_diff from previous run
-  tibble(price_pct = PRICE_GRID * 100, days = cox_median(surv_mat_r),
-         model = "Cox 90-110% (C=0.580)"),
+  cached_lines,   # S1 (Cox+price_diff), S3 (RSF+price_diff), S4 (RSF+offer_price)
+  tibble(price_pct = PRICE_GRID * 100, days = cox_median(surv_mat_r), model = "R1"),
   tibble(price_pct = PRICE_GRID * 100,
          days = rsf_median_pd(rsf_r, ref_r, "price_diff", PRICE_GRID, terms_r),
-         model = "RSF 90-110% (C=0.577)")
+         model = "R2")
 )
 message("Predictions done ", Sys.time())
 
@@ -275,25 +284,25 @@ plot_df <- expand.grid(t_idx = seq_along(T_GRID), p_idx = seq_len(N_PRICE)) %>%
   dplyr::select(-t_idx, -p_idx)
 
 LINE_COLS  <- c(
-  "Cox + price ratio (C=0.593)"  = "#FF4444",
-  "RSF + offer price (C=0.613)"  = "#FFCC00",
-  "RSF + price ratio (C=0.626)"  = "#00CCFF",
-  "Cox 90-110% (C=0.580)"        = "#FF9900",
-  "RSF 90-110% (C=0.577)"        = "#CC66FF"
+  "S1" = "#FF4444",
+  "S4" = "#FFCC00",
+  "S3" = "#00CCFF",
+  "R1" = "#FF9900",
+  "R2" = "#CC66FF"
 )
 LINE_TYPES <- c(
-  "Cox + price ratio (C=0.593)"  = "solid",
-  "RSF + offer price (C=0.613)"  = "dashed",
-  "RSF + price ratio (C=0.626)"  = "solid",
-  "Cox 90-110% (C=0.580)"        = "dashed",
-  "RSF 90-110% (C=0.577)"        = "dotted"
+  "S1" = "solid",
+  "S4" = "dashed",
+  "S3" = "solid",
+  "R1" = "dashed",
+  "R2" = "dotted"
 )
 LINE_SIZES <- c(
-  "Cox + price ratio (C=0.593)"  = 1.0,
-  "RSF + offer price (C=0.613)"  = 1.1,
-  "RSF + price ratio (C=0.626)"  = 1.4,
-  "Cox 90-110% (C=0.580)"        = 1.1,
-  "RSF 90-110% (C=0.577)"        = 1.3
+  "S1" = 1.0,
+  "S4" = 1.1,
+  "S3" = 1.4,
+  "R1" = 1.1,
+  "R2" = 1.3
 )
 
 p <- ggplot(plot_df, aes(x = price_pct, y = days, z = sell_prob)) +
@@ -305,9 +314,9 @@ p <- ggplot(plot_df, aes(x = price_pct, y = days, z = sell_prob)) +
     inherit.aes = FALSE, na.rm = TRUE
   ) +
   scale_fill_manual(values = FILL_COLS) +
-  scale_color_manual(values = LINE_COLS,  name = "Median selling time (50%)") +
-  scale_linetype_manual(values = LINE_TYPES, name = "Median selling time (50%)") +
-  scale_linewidth_manual(values = LINE_SIZES, name = "Median selling time (50%)") +
+  scale_color_manual(values = LINE_COLS,  name = "Model") +
+  scale_linetype_manual(values = LINE_TYPES, name = "Model") +
+  scale_linewidth_manual(values = LINE_SIZES, name = "Model") +
   scale_x_continuous(
     name   = "Offer price / Predicted price",
     labels = function(x) paste0(x, "%"),
