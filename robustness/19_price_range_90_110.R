@@ -3,12 +3,10 @@ library(survival)
 library(glmnet)
 library(ranger)
 
-# R1/R2: Cox and RSF fitted only on the 90–110% price_diff window.
-# Motivated by the U-shaped partial-dependence finding in fig7_median_comparison:
-# the RSF predicts fastest sales at ~95–102% of fair value; extreme underpricing
-# (≤75%) and overpricing (≥115%) may have different dynamics. Restricting the
-# training and evaluation set to the near-fair-value corridor tests whether the
-# price effect is stable where data density is highest (87% of observations).
+# R1/R2: Cox and RSF fitted on the 5th–95th percentile of price_diff.
+# Matches the article's trimming approach: removes the 5% most extreme
+# underpriced and overpriced observations. Tests whether the price effect
+# is stable after removing tail observations with potentially different dynamics.
 
 message("Loading data ", Sys.time())
 load("data/surv_raw_df.RData")
@@ -27,8 +25,10 @@ baseline_df <- bind_rows(
 message("baseline_df n=", nrow(baseline_df))
 rm(censored_pop_df); invisible(gc())
 
-range_df <- baseline_df %>% filter(price_diff >= 0.9, price_diff <= 1.1)
-message("range_df (90–110%) n=", nrow(range_df), "  events=", sum(range_df$sold))
+q05      <- quantile(baseline_df$price_diff, 0.05)
+q95      <- quantile(baseline_df$price_diff, 0.95)
+range_df <- baseline_df %>% filter(price_diff >= q05, price_diff <= q95)
+message(sprintf("range_df (5-95pct: %.3f–%.3f) n=%d  events=%d", q05, q95, nrow(range_df), sum(range_df$sold)))
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 select_cox_terms <- function(.data, seed = 123L, n_cv = 1e4) {
@@ -72,7 +72,7 @@ oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
 }
 
 # ── R1: Cox ───────────────────────────────────────────────────────────────────
-message("R1: selecting LASSO terms on 90–110% range ", Sys.time())
+message("R1: selecting LASSO terms on 5-95pct range ", Sys.time())
 terms_r <- select_cox_terms(range_df)
 message("  n_terms=", length(terms_r))
 
@@ -81,7 +81,7 @@ design_r <- range_df %>%
   dplyr::select(all_of(terms_r), duration, sold) %>%
   mutate(across(all_of(num_r), ~ as.numeric(scale(.))))
 
-message("R1: fitting Cox (full range subset) ", Sys.time())
+message("R1: fitting Cox (5-95pct range subset) ", Sys.time())
 cox_r <- coxph(Surv(duration, sold) ~ ., data = design_r)
 message("  concordance=", round(cox_r$concordance["concordance"], 4))
 
@@ -95,7 +95,7 @@ ph_price_r  <- if (!is.null(ph_r) && "price_diff" %in% rownames(ph_r$table)) ph_
 ph_global_r <- if (!is.null(ph_r)) ph_r$table["GLOBAL", "p"] else NA_real_
 
 result_r1 <- tibble(
-  scenario       = "Cox price_diff 90-110%",
+  scenario       = "Cox price_diff 5-95pct",
   model          = "Cox",
   price_var      = "price_diff",
   n              = cox_r$n,
@@ -111,7 +111,7 @@ message("R1 done")
 
 # ── R2: RSF (100k subsample, 100 trees — consistent with S3 in script 15) ────
 RSF_N <- 1e5L
-message("R2: fitting RSF on 90–110% range (subsample n=", RSF_N, ") ", Sys.time())
+message("R2: fitting RSF on 5-95pct range (subsample n=", RSF_N, ") ", Sys.time())
 set.seed(123)
 rsf_design_r <- range_df %>%
   dplyr::select(all_of(terms_r), duration, sold) %>%
@@ -131,7 +131,7 @@ rsf_r <- ranger(
 message("  OOB concordance=", round(1 - rsf_r$prediction.error, 4))
 
 result_r2 <- tibble(
-  scenario       = "RSF price_diff 90-110%",
+  scenario       = "RSF price_diff 5-95pct",
   model          = "RSF",
   price_var      = "price_diff",
   n              = nrow(rsf_design_r),

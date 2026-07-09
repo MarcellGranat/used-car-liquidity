@@ -76,8 +76,8 @@ models <- tribble(
   # Ensemble ML (script 17, right-censored)
   "Ensemble ML",      "E1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
   # Price-range restriction: 90–110% only (script 19)
-  "Price range",      "R1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff (90–110%)", "Cox",
-  "Price range",      "R2",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff (90–110%)", "RSF"
+  "Price range",      "R1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff (5–95%)",  "Cox",
+  "Price range",      "R2",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff (5–95%)",  "RSF"
 )
 
 # ---------------------------------------------------------------------------
