@@ -109,7 +109,7 @@ result_r1 <- tibble(
 )
 message("R1 done")
 
-# ── R2: RSF (100k subsample, 100 trees — consistent with S3 in script 15) ────
+# ── R2: RSF (100k subsample — consistent with S3 in script 15) ────────────────
 RSF_N <- 1e5L
 message("R2: fitting RSF on 5-95pct range (subsample n=", RSF_N, ") ", Sys.time())
 set.seed(123)
