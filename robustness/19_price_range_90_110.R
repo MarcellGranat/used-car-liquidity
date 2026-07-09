@@ -109,14 +109,12 @@ result_r1 <- tibble(
 )
 message("R1 done")
 
-# ── R2: RSF (100k subsample — consistent with S3 in script 15) ────────────────
-RSF_N <- 1e5L
-message("R2: fitting RSF on 5-95pct range (subsample n=", RSF_N, ") ", Sys.time())
+# ── R2: RSF (full range_df — no subsampling) ──────────────────────────────────
+message("R2: fitting RSF on 5-95pct range (full n=", nrow(range_df), ") ", Sys.time())
 set.seed(123)
 rsf_design_r <- range_df %>%
   dplyr::select(all_of(terms_r), duration, sold) %>%
-  mutate(across(where(is.factor), droplevels)) %>%
-  sample_n(RSF_N)
+  mutate(across(where(is.factor), droplevels))
 
 rsf_r <- ranger(
   Surv(duration, sold) ~ .,
@@ -134,8 +132,8 @@ result_r2 <- tibble(
   scenario       = "RSF price_diff 5-95pct",
   model          = "RSF",
   price_var      = "price_diff",
-  n              = nrow(rsf_design_r),
-  n_events       = sum(rsf_design_r$sold),
+  n              = nrow(range_df),
+  n_events       = sum(range_df$sold),
   n_terms        = length(terms_r),
   concordance    = round(1 - rsf_r$prediction.error, 4),
   concordance_cv = round(1 - rsf_r$prediction.error, 4),
