@@ -58,8 +58,7 @@ models <- tribble(
   "Imputation",        "I1", "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
   "Imputation",        "I2", "right-censored",           "end−start",       "last",             "median/mode + miss.",     "rolling",            "price_diff",        "Cox",
   "Imputation",        "I3", "right-censored",           "end−start",       "last",             "MICE (m=5)",             "rolling",            "price_diff",        "Cox",
-  # Duration definition (script 12, right-censored)
-  "Duration",          "D1", "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
+  # Duration definition (script 12, right-censored); D1 dropped (identical to C2)
   "Duration",          "D2", "right-censored",           "days on site",    "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
   # Time control in ML (13)
   "Time ctrl (ML)",   "T1",  "right-censored",            "end−start",       "last",             "KNN",                    "rolling per chunk",  "price_diff",        "Cox",
@@ -111,7 +110,6 @@ models <- models %>% mutate(
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), hr_per_1sd),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"), hr_per_1sd),
     # D1-D2: right-censored (script 12 updated)
-    id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"), hr_price_diff),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), hr_price_diff),
     # T1 uses rolling-subsample fair prices = same as C2; T2/T3 use global model
     id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), hr_per_1sd),
@@ -143,7 +141,6 @@ models <- models %>% mutate(
     id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"), concordance),
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), concordance),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"), concordance),
-    id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"), concordance),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), concordance),
     id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), concordance),
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), concordance),
@@ -180,7 +177,6 @@ models <- models %>% mutate(
     id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    n),
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), n),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   n),
-    id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"),  n),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), n),
     id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), n),
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), n),
@@ -206,7 +202,6 @@ models <- models %>% mutate(
     id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    n_events),
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), n_events),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   n_events),
-    id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"),  n_events),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), n_events),
     id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), n_events),
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), n_events),
@@ -233,7 +228,6 @@ models <- models %>% mutate(
     id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    ph_pval),
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), ph_pval),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   ph_pval),
-    id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"),  ph_pval),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), ph_pval),
     id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), ph_pval),
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), ph_pval),
@@ -258,7 +252,6 @@ models <- models %>% mutate(
     id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    ph_global),
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), ph_global),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   ph_global),
-    id == "D1" ~ pull_val(res_12, str_detect(scenario, "calendar"),  ph_global),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), ph_global),
     id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), ph_global),
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), ph_global),
