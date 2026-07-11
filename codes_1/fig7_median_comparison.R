@@ -232,12 +232,16 @@ surv_mat_r <- vapply(seq_len(N_PRICE), function(j) {
   stepfun(sf_cox_r$time, c(1, sf_cox_r$surv[, j]))(T_GRID)
 }, numeric(length(T_GRID)))
 
-# RSF range: full range_df (no subsampling)
+# RSF range: 200k subsample (full 461k OOMs during PD step)
 message("Fitting RSF (5-95%) ", Sys.time())
 set.seed(42)
+rsf_r_samp <- range_df %>%
+  dplyr::select(all_of(terms_r), duration, sold) %>%
+  mutate(across(where(is.factor), droplevels)) %>%
+  sample_n(min(2e5L, nrow(range_df)))
 rsf_r <- ranger(
   Surv(duration, sold) ~ .,
-  data         = range_df %>% dplyr::select(all_of(terms_r), duration, sold) %>% mutate(across(where(is.factor), droplevels)),
+  data         = rsf_r_samp,
   num.trees    = 100L,
   num.threads  = parallel::detectCores(),
   importance   = "none",
