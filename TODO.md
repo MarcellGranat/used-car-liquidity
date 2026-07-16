@@ -1,0 +1,6 @@
+- [] alap model: atlagar + right-cenzored
+- Concordance for OOS
+- Ha megverj-k az RF-et, akkor enm kell osszehasonlitas
+- akkor a HR-t ki se irjuk
+- reziduum test, mehet a tobbi modellre is
+- modellhez tartozo abrakat leirasokat frissiteni
