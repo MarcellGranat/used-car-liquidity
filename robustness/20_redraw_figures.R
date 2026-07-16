@@ -12,6 +12,29 @@ nice_expr <- utility_exprs[[which(vapply(utility_exprs, function(expr) {
 }, logical(1)))[1]]]
 eval(nice_expr, envir = .GlobalEnv)
 
+translate_term <- function(term) {
+  raw <- stringr::str_remove(as.character(term), "TRUE$")
+  keyed <- NiceName(raw, .rmTRUE = FALSE, as_sentence = FALSE)
+  stringr::str_to_sentence(dplyr::case_when(
+    raw == "vonohorog" ~ "tow hitch",
+    raw == "utasoldali_legzsak" ~ "passenger airbag",
+    raw == "tolatoradar" ~ "rear parking radar",
+    raw == "sebessegfuggo_szervokormany" ~ "speed-dependent power steering",
+    raw == "hutheto_kesztyutarto" ~ "cooled glove compartment",
+    raw == "hifi" ~ "hi-fi system",
+    raw == "gps_navigacio" ~ "GPS navigation",
+    raw == "elektromos_ulesallitas_utasoldal" ~ "electric passenger seat",
+    raw == "asr_kiporgesgatlo" ~ "ASR traction control",
+    raw == "bor_belso" ~ "leather interior",
+    raw == "motorbeszamitas_lehetseges" ~ "vehicle trade-in possible",
+    raw == "ads_adaptiv_lengescsillapito" ~ "adaptive damping",
+    stringr::str_detect(raw, "^muszaki_vizsga_ervenyes") ~ stringr::str_c(
+      "MOT validity: ", stringr::str_remove(raw, "^muszaki_vizsga_ervenyes")
+    ),
+    TRUE ~ keyed
+  ))
+}
+
 # Redraw the manuscript figures using the C2 right-censored baseline.
 #
 # Figure 5: Cox C-index/lambda tuning for S1.
@@ -112,7 +135,7 @@ coef_plot_df <- bind_rows(coef_s1, coef_r1) %>%
   mutate(term = as.character(term),
          # Factor dummy labels in the original data end in _TRUE. The TRUE
          # suffix is an encoding artifact, not part of the variable name.
-         term = NiceName(term, .rmTRUE = TRUE, as_sentence = TRUE),
+         term = translate_term(term),
          model = recode(model, S1 = "Cox (S1)", R1 = "Cox / Inter-ventile (R1)"))
 
 p6 <- ggplot(coef_plot_df, aes(y = term, color = model)) +
