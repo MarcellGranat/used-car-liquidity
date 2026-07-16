@@ -259,7 +259,11 @@ median_lines_df <- bind_rows(
   tibble(price_pct = PRICE_GRID * 100,
          days = rsf_median_pd(rsf_r, ref_r, "price_diff", PRICE_GRID, terms_r),
          model = "R2")
-)
+) %>%
+  # Display the range models only where they were estimated: the article's
+  # 5th--95th percentile price-to-value interval. This also keeps the full
+  # models comparable over exactly the same plotted support.
+  filter(price_pct >= q05 * 100, price_pct <= q95 * 100)
 message("Predictions done ", Sys.time())
 
 # ── Filled-contour background + overlaid median lines ────────────────────────
@@ -316,7 +320,7 @@ p <- ggplot(plot_df, aes(x = price_pct, y = days, z = sell_prob)) +
   scale_x_continuous(
     name   = "Offer price / Predicted price",
     labels = function(x) paste0(x, "%"),
-    limits = c(50, 300), expand = c(0, 0)
+    limits = c(q05 * 100, q95 * 100), expand = c(0, 0)
   ) +
   scale_y_continuous(
     name   = "Days to sell",
