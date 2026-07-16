@@ -324,7 +324,7 @@ p <- ggplot(plot_df, aes(x = price_pct, y = days, z = sell_prob)) +
   ) +
   scale_y_continuous(
     name   = "Days to sell",
-    limits = c(0, T_MAX), expand = c(0, 0)
+    limits = c(5, 30), expand = c(0, 0)
   ) +
   guides(color = guide_legend(override.aes = list(linewidth = 1.2))) +
   theme_minimal(base_size = 11) +

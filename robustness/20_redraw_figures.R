@@ -241,7 +241,8 @@ p7 <- ggplot(contour_df, aes(x = price_pct, y = days, z = sell_prob)) +
   scale_x_continuous(name = "Offer price / Predicted price",
                      labels = function(x) paste0(x, "%"),
                      limits = c(q05 * 100, q95 * 100), expand = c(0, 0)) +
-  labs(y = "Days to sell", color = "Model", linetype = "Model") +
+  scale_y_continuous(name = "Days to sell", limits = c(5, 30), expand = c(0, 0)) +
+  labs(color = "Model", linetype = "Model") +
   theme_minimal(base_size = 11) +
   theme(panel.grid = element_blank(), legend.position = "bottom")
 
