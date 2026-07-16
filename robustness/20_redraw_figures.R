@@ -2,6 +2,16 @@ library(tidyverse)
 library(survival)
 library(glmnet)
 
+# Load only the project's established NiceName() translation function. The
+# utility file also attaches optional plotting packages, so evaluate just the
+# function definition rather than sourcing the whole file.
+utility_exprs <- as.list(parse(file = "codes_1/utils.R"))
+nice_expr <- utility_exprs[[which(vapply(utility_exprs, function(expr) {
+  is.call(expr) && identical(expr[[1]], as.name("<-")) &&
+    identical(expr[[2]], as.name("NiceName"))
+}, logical(1)))[1]]]
+eval(nice_expr, envir = .GlobalEnv)
+
 # Redraw the manuscript figures using the C2 right-censored baseline.
 #
 # Figure 5: Cox C-index/lambda tuning for S1.
@@ -102,7 +112,7 @@ coef_plot_df <- bind_rows(coef_s1, coef_r1) %>%
   mutate(term = as.character(term),
          # Factor dummy labels in the original data end in _TRUE. The TRUE
          # suffix is an encoding artifact, not part of the variable name.
-         term = str_replace(term, "_?TRUE$", ""),
+         term = NiceName(term, .rmTRUE = TRUE, as_sentence = TRUE),
          model = recode(model, S1 = "Cox (S1)", R1 = "Cox / Inter-ventile (R1)"))
 
 p6 <- ggplot(coef_plot_df, aes(y = term, color = model)) +
