@@ -219,6 +219,13 @@ s1_decimal <- tibble(
   label = sprintf("%.2f", decimal_grid)
 )
 fig7_lines <- bind_rows(fig7_lines, s1_decimal %>% dplyr::select(price_pct, days, model))
+median_annotations <- fig7_lines %>%
+  filter(model %in% c("R1", "R2")) %>%
+  group_by(model) %>%
+  slice_min(abs(price_pct - 100), n = 1, with_ties = FALSE) %>%
+  ungroup() %>%
+  mutate(price_pct = 100,
+         label = sprintf("%s median: %.1f days", model, days))
 label_breaks <- c(0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 prob_breaks <- c(0, label_breaks, 1)
 fill_cols <- rev(colorRampPalette(c(
@@ -231,10 +238,17 @@ p7 <- ggplot(contour_df, aes(x = price_pct, y = days, z = sell_prob)) +
   geom_line(data = fig7_lines,
             aes(x = price_pct, y = days, color = model, linetype = model),
             inherit.aes = FALSE, linewidth = 1.1, na.rm = TRUE) +
-  geom_text(data = s1_decimal,
-            aes(x = price_pct, y = days, label = label),
-            inherit.aes = FALSE, color = "#B22222", size = 2.6,
-            nudge_y = 1.1, check_overlap = TRUE) +
+  geom_label(data = median_annotations,
+             aes(x = price_pct, y = days, label = label),
+             inherit.aes = FALSE, color = "black", fill = "white",
+             size = 2.7, label.size = 0.2, nudge_y = 1.8,
+             show.legend = FALSE) +
+  annotate("text", x = q05 * 100, y = 29.2,
+           label = sprintf("5th pct. = %.3f", q05), hjust = 0,
+           size = 3, color = "grey20") +
+  annotate("text", x = q95 * 100, y = 29.2,
+           label = sprintf("95th pct. = %.3f", q95), hjust = 1,
+           size = 3, color = "grey20") +
   scale_fill_manual(values = fill_cols) +
   scale_color_manual(values = line_cols) +
   scale_linetype_manual(values = line_types) +
@@ -257,6 +271,7 @@ write_lines(c(
   sprintf("All displayed curves are restricted to the C2 price_diff 5th--95th interval: %.6f--%.6f.", q05, q95),
   "Figure 5 shows the S1 Cox C-index/lambda cross-validation curve.",
   "Figure 6 compares S1 and R1 Cox coefficients; TRUE suffixes are removed from term labels.",
-  "Figure 7 includes S1 (labelled at every 0.01 ratio), S3, S4, R1, and R2; R2 is the full-sample RSF fitted on the trimmed range."
+  "Figure 7 includes S1 (evaluated at every 0.01 ratio), S3, S4, R1, and R2; only R1 and R2 medians are annotated at 100%.",
+  sprintf("The displayed range edges are the 5th and 95th percentiles: %.3f and %.3f.", q05, q95)
 ), "robustness_data/20_redraw_figures_note.txt")
 message("Saved updated Figures 5, 6, and 7 ", Sys.time())
