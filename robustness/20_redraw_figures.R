@@ -1,6 +1,7 @@
 library(tidyverse)
 library(survival)
 library(glmnet)
+library(ranger)
 
 # Load only the project's established NiceName() translation function. The
 # utility file also attaches optional plotting packages, so evaluate just the
@@ -160,9 +161,9 @@ fig7_lines <- read_csv("robustness_data/fig7_median_lines_5models.csv", show_col
 line_cols <- c(R1 = "#FF9900", R2 = "#CC66FF")
 line_types <- c(R1 = "dashed", R2 = "dotted")
 
-# Recreate the S1 filled contour on the same trimmed x-support. This avoids
-# refitting the expensive R2 forest while preserving Figure 7's original
-# probability background and adding the cached full-sample R2 median line.
+# Fit R2 on the full 5--95% range and use its survival predictions for the
+# shaded probability surface. This is intentionally the expensive full-sample
+# RSF calculation; the existing cached R2 median line is not used as a proxy.
 trim_grid <- seq(q05, q95, length.out = 101)
 decimal_grid <- seq(ceiling(q05 * 100) / 100,
                     floor(q95 * 100) / 100, by = 0.01)
@@ -190,16 +191,52 @@ make_s1_newdata <- function(price_grid) {
   nd %>% dplyr::select(all_of(terms_s1))
 }
 
-nd_s1 <- make_s1_newdata(trim_grid)
-sf_s1 <- survfit(cox_s1, newdata = nd_s1 %>% dplyr::select(all_of(terms_s1)))
+num_r2 <- range_df %>% dplyr::select(all_of(terms_r1)) %>%
+  dplyr::select(where(is.numeric)) %>% names()
+fac_r2 <- range_df %>% dplyr::select(all_of(terms_r1)) %>%
+  dplyr::select(where(is.factor)) %>% names()
+log_r2 <- range_df %>% dplyr::select(all_of(terms_r1)) %>%
+  dplyr::select(where(is.logical)) %>% names()
+make_r2_newdata <- function(price_grid) {
+  nd <- tibble(price_diff = price_grid)
+  for (v in setdiff(num_r2, "price_diff")) nd[[v]] <- median(range_df[[v]], na.rm = TRUE)
+  if ("offer_price" %in% names(nd)) {
+    nd$offer_price <- price_grid * median(range_df$fair_price, na.rm = TRUE)
+  }
+  for (v in fac_r2) {
+    tab <- sort(table(range_df[[v]], useNA = "no"), decreasing = TRUE)
+    nd[[v]] <- factor(rep(names(tab)[1], length(price_grid)), levels = levels(range_df[[v]]))
+  }
+  for (v in log_r2) {
+    mode_v <- names(which.max(table(range_df[[v]], useNA = "no")))
+    nd[[v]] <- as.logical(rep(mode_v, length(price_grid)))
+  }
+  nd %>% dplyr::select(all_of(terms_r1))
+}
+
+message("Fitting full-sample R2 RSF for Figure 7 ", Sys.time())
+rsf_threads <- parallel::detectCores()
+if (is.na(rsf_threads) || rsf_threads < 1L) rsf_threads <- 1L
+rsf_r2 <- ranger(
+  Surv(duration, sold) ~ ., 
+  data = range_df %>% dplyr::select(all_of(terms_r1), duration, sold) %>%
+    mutate(across(where(is.factor), droplevels)),
+  num.trees = 100L, num.threads = rsf_threads,
+  importance = "none", splitrule = "logrank", write.forest = TRUE,
+  verbose = FALSE
+)
+message("R2 RSF fitted; OOB concordance=", round(1 - rsf_r2$prediction.error, 4))
+
+r2_grid_data <- make_r2_newdata(trim_grid)
+r2_pred <- predict(rsf_r2, data = r2_grid_data)
 t_grid <- 0:300
-surv_mat_s1 <- vapply(seq_len(ncol(sf_s1$surv)), function(j) {
-  stepfun(sf_s1$time, c(1, sf_s1$surv[, j]))(t_grid)
+surv_mat_r2 <- vapply(seq_len(nrow(r2_grid_data)), function(j) {
+  stepfun(r2_pred$unique.death.times, c(1, r2_pred$survival[j, ]))(t_grid)
 }, numeric(length(t_grid)))
 contour_df <- expand.grid(t_idx = seq_along(t_grid), p_idx = seq_along(trim_grid)) %>%
   as_tibble() %>%
   mutate(days = t_grid[t_idx], price_pct = trim_grid[p_idx] * 100,
-         sell_prob = 1 - surv_mat_s1[cbind(t_idx, p_idx)]) %>%
+         sell_prob = 1 - surv_mat_r2[cbind(t_idx, p_idx)]) %>%
   dplyr::select(-t_idx, -p_idx)
 
 label_breaks <- c(0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
