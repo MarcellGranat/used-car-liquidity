@@ -215,8 +215,7 @@ make_r2_newdata <- function(price_grid) {
 }
 
 message("Fitting full-sample R2 RSF for Figure 7 ", Sys.time())
-rsf_threads <- parallel::detectCores()
-if (is.na(rsf_threads) || rsf_threads < 1L) rsf_threads <- 1L
+rsf_threads <- 8L
 rsf_r2 <- ranger(
   Surv(duration, sold) ~ ., 
   data = range_df %>% dplyr::select(all_of(terms_r1), duration, sold) %>%
