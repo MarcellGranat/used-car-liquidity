@@ -152,15 +152,13 @@ p6 <- ggplot(coef_plot_df, aes(y = term, color = model)) +
 ggsave("robustness_data/fig6_cox_coefficients_S1_R1.pdf", p6, width = 8, height = 11)
 ggsave("robustness_data/fig6_cox_coefficients_S1_R1.png", p6, width = 8, height = 11, dpi = 300)
 
-# ── Figure 7: all models, but only on the estimated 5--95% support ───────────
+# ── Figure 7: R1/R2 only, on the estimated 5--95% support ────────────────────
 fig7_lines <- read_csv("robustness_data/fig7_median_lines_5models.csv", show_col_types = FALSE) %>%
-  filter(model %in% c("S3", "S4", "R1", "R2"),
+  filter(model %in% c("R1", "R2"),
          price_pct >= q05 * 100, price_pct <= q95 * 100)
 
-line_cols <- c(S1 = "#FF4444", S4 = "#FFCC00", S3 = "#00CCFF",
-               R1 = "#FF9900", R2 = "#CC66FF")
-line_types <- c(S1 = "solid", S4 = "dashed", S3 = "solid",
-                R1 = "dashed", R2 = "dotted")
+line_cols <- c(R1 = "#FF9900", R2 = "#CC66FF")
+line_types <- c(R1 = "dashed", R2 = "dotted")
 
 # Recreate the S1 filled contour on the same trimmed x-support. This avoids
 # refitting the expensive R2 forest while preserving Figure 7's original
@@ -204,28 +202,6 @@ contour_df <- expand.grid(t_idx = seq_along(t_grid), p_idx = seq_along(trim_grid
          sell_prob = 1 - surv_mat_s1[cbind(t_idx, p_idx)]) %>%
   dplyr::select(-t_idx, -p_idx)
 
-sf_s1_decimal <- survfit(cox_s1, newdata = make_s1_newdata(decimal_grid))
-median_from_survfit <- function(sf, n_curves) {
-  vapply(seq_len(n_curves), function(j) {
-    crossing <- t_grid[sf$surv[, j] <= 0.5]
-    if (length(crossing) == 0) NA_real_ else crossing[1]
-  }, numeric(1))
-}
-s1_decimal <- tibble(
-  price_diff = decimal_grid,
-  price_pct = decimal_grid * 100,
-  days = median_from_survfit(sf_s1_decimal, length(decimal_grid)),
-  model = "S1",
-  label = sprintf("%.2f", decimal_grid)
-)
-fig7_lines <- bind_rows(fig7_lines, s1_decimal %>% dplyr::select(price_pct, days, model))
-median_annotations <- fig7_lines %>%
-  filter(model %in% c("R1", "R2")) %>%
-  group_by(model) %>%
-  slice_min(abs(price_pct - 100), n = 1, with_ties = FALSE) %>%
-  ungroup() %>%
-  mutate(price_pct = 100,
-         label = sprintf("%s median: %.1f days", model, days))
 label_breaks <- c(0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 prob_breaks <- c(0, label_breaks, 1)
 fill_cols <- rev(colorRampPalette(c(
@@ -233,29 +209,46 @@ fill_cols <- rev(colorRampPalette(c(
   "#D3C0EE", "#E5D8F5", "#F0EAF9", "#F8F4FC"
 ))(length(prob_breaks) - 1))
 
+# Labels belong to the shaded sale-probability regions, not to model lines.
+label_x_positions <- c(93, 95, 97, 99, 101, 103, 106, 109)
+contour_labels <- purrr::map2_dfr(label_breaks, label_x_positions,
+  function(probability, label_x) {
+    x_value <- contour_df$price_pct[[which.min(abs(contour_df$price_pct - label_x))]]
+    row <- contour_df %>%
+      filter(price_pct == x_value) %>%
+      slice_min(abs(sell_prob - probability), n = 1, with_ties = FALSE)
+    tibble(price_pct = x_value, days = row$days,
+           label = scales::percent(probability, accuracy = 1))
+  }) %>%
+  filter(days >= 6, days <= 30)
+edge_labels <- tibble(
+  price_pct = c(q05, q95) * 100,
+  days = c(29.2, 29.2),
+  label = sprintf("%.3f", c(q05, q95)),
+  hjust = c(0, 1)
+)
+
 p7 <- ggplot(contour_df, aes(x = price_pct, y = days, z = sell_prob)) +
   geom_contour_filled(breaks = prob_breaks, show.legend = FALSE) +
   geom_line(data = fig7_lines,
             aes(x = price_pct, y = days, color = model, linetype = model),
             inherit.aes = FALSE, linewidth = 1.1, na.rm = TRUE) +
-  geom_label(data = median_annotations,
-             aes(x = price_pct, y = days, label = label),
-             inherit.aes = FALSE, color = "black", fill = "white",
-             size = 2.7, label.size = 0.2, nudge_y = 1.8,
-             show.legend = FALSE) +
-  annotate("text", x = q05 * 100, y = 29.2,
-           label = sprintf("5th pct. = %.3f", q05), hjust = 0,
-           size = 3, color = "grey20") +
-  annotate("text", x = q95 * 100, y = 29.2,
-           label = sprintf("95th pct. = %.3f", q95), hjust = 1,
-           size = 3, color = "grey20") +
+  geom_text(data = contour_labels,
+            aes(x = price_pct, y = days, label = label),
+            inherit.aes = FALSE, color = "white", fontface = "bold",
+            size = 3, show.legend = FALSE) +
+  geom_text(data = edge_labels,
+            aes(x = price_pct, y = days, label = label, hjust = hjust),
+            inherit.aes = FALSE, color = "grey20", size = 3,
+            show.legend = FALSE) +
   scale_fill_manual(values = fill_cols) +
   scale_color_manual(values = line_cols) +
   scale_linetype_manual(values = line_types) +
   scale_x_continuous(name = "Offer price / Predicted price",
                      labels = function(x) paste0(x, "%"),
                      limits = c(q05 * 100, q95 * 100), expand = c(0, 0)) +
-  scale_y_continuous(name = "Days to sell", limits = c(5, 30), expand = c(0, 0)) +
+  scale_y_continuous(name = "Days to sell", expand = c(0, 0)) +
+  coord_cartesian(ylim = c(5, 30), clip = "on") +
   labs(color = "Model", linetype = "Model") +
   theme_minimal(base_size = 11) +
   theme(panel.grid = element_blank(), legend.position = "bottom")
@@ -271,7 +264,7 @@ write_lines(c(
   sprintf("All displayed curves are restricted to the C2 price_diff 5th--95th interval: %.6f--%.6f.", q05, q95),
   "Figure 5 shows the S1 Cox C-index/lambda cross-validation curve.",
   "Figure 6 compares S1 and R1 Cox coefficients; TRUE suffixes are removed from term labels.",
-  "Figure 7 includes S1 (evaluated at every 0.01 ratio), S3, S4, R1, and R2; only R1 and R2 medians are annotated at 100%.",
+  "Figure 7 includes only R1 and R2 model lines; sale-probability percentages are labelled inside the shaded regions.",
   sprintf("The displayed range edges are the 5th and 95th percentiles: %.3f and %.3f.", q05, q95)
 ), "robustness_data/20_redraw_figures_note.txt")
 message("Saved updated Figures 5, 6, and 7 ", Sys.time())
