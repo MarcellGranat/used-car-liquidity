@@ -103,14 +103,14 @@ coef_plot_df <- bind_rows(coef_s1, coef_r1) %>%
          # Factor dummy labels in the original data end in _TRUE. The TRUE
          # suffix is an encoding artifact, not part of the variable name.
          term = str_replace(term, "_?TRUE$", ""),
-         model = recode(model, S1 = "Cox (S1)", R1 = "Cox (R1)"))
+         model = recode(model, S1 = "Cox (S1)", R1 = "Inter-ventile (R1)"))
 
 p6 <- ggplot(coef_plot_df, aes(y = term, color = model)) +
   geom_vline(xintercept = 0, color = "grey60") +
   geom_point(aes(x = estimate), position = position_dodge(width = 0.5), alpha = 0.8) +
   geom_errorbar(aes(xmin = conf.low, xmax = conf.high),
                 position = position_dodge(width = 0.5), alpha = 0.8) +
-  scale_color_manual(values = c("Cox (S1)" = "#D62728", "Cox (R1)" = "#1F77B4")) +
+  scale_color_manual(values = c("Cox (S1)" = "#D62728", "Inter-ventile (R1)" = "#1F77B4")) +
   labs(x = "Estimated coefficient", y = "Term", color = "Model") +
   theme_bw() +
   theme(legend.position = "bottom", axis.text.y = element_text(size = 7),
