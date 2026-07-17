@@ -216,14 +216,21 @@ make_r2_newdata <- function(price_grid) {
 
 message("Fitting full-sample R2 RSF for Figure 7 ", Sys.time())
 rsf_threads <- 8L
-rsf_r2 <- ranger(
-  Surv(duration, sold) ~ ., 
-  data = range_df %>% dplyr::select(all_of(terms_r1), duration, sold) %>%
-    mutate(across(where(is.factor), droplevels)),
-  num.trees = 100L, num.threads = rsf_threads,
-  importance = "none", splitrule = "logrank", write.forest = TRUE,
-  verbose = FALSE
-)
+rsf_r2_path <- "robustness_data/fig7_r2_full_forest.rds"
+if (file.exists(rsf_r2_path)) {
+  message("Loading saved R2 forest ", Sys.time())
+  rsf_r2 <- readRDS(rsf_r2_path)
+} else {
+  rsf_r2 <- ranger(
+    Surv(duration, sold) ~ ., 
+    data = range_df %>% dplyr::select(all_of(terms_r1), duration, sold) %>%
+      mutate(across(where(is.factor), droplevels)),
+    num.trees = 100L, num.threads = rsf_threads,
+    importance = "none", splitrule = "logrank", write.forest = TRUE,
+    verbose = FALSE
+  )
+  saveRDS(rsf_r2, rsf_r2_path)
+}
 message("R2 RSF fitted; OOB concordance=", round(1 - rsf_r2$prediction.error, 4))
 
 r2_grid_data <- make_r2_newdata(trim_grid)
@@ -232,6 +239,14 @@ t_grid <- 0:300
 surv_mat_r2 <- vapply(seq_len(nrow(r2_grid_data)), function(j) {
   stepfun(r2_pred$unique.death.times, c(1, r2_pred$survival[j, ]))(t_grid)
 }, numeric(length(t_grid)))
+r2_median_days <- vapply(seq_len(nrow(r2_grid_data)), function(j) {
+  crossing <- t_grid[surv_mat_r2[, j] <= 0.5]
+  if (length(crossing) == 0) NA_real_ else crossing[1]
+}, numeric(1))
+fig7_lines <- bind_rows(
+  fig7_lines %>% filter(model == "R1"),
+  tibble(price_pct = trim_grid * 100, days = r2_median_days, model = "R2")
+)
 contour_df <- expand.grid(t_idx = seq_along(t_grid), p_idx = seq_along(trim_grid)) %>%
   as_tibble() %>%
   mutate(days = t_grid[t_idx], price_pct = trim_grid[p_idx] * 100,
