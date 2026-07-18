@@ -222,7 +222,7 @@ if (file.exists(rsf_r2_path)) {
   rsf_r2 <- readRDS(rsf_r2_path)
 } else {
   rsf_r2 <- ranger(
-    Surv(duration, sold) ~ ., 
+    Surv(duration, sold) ~ .,
     data = range_df %>% dplyr::select(all_of(terms_r1), duration, sold) %>%
       mutate(across(where(is.factor), droplevels)),
     num.trees = 100L, num.threads = rsf_threads,
