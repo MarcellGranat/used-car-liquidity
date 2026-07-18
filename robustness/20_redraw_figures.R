@@ -40,11 +40,11 @@ translate_term <- function(term) {
 #
 # Figure 5: Cox C-index/lambda tuning for S1.
 # Figure 6: Cox coefficients for S1 and R1.
-# Figure 7: the five-model median comparison, restricted to that same
-# 5th--95th percentile interval; S1 is evaluated at every 0.01 ratio.
+# Figure 7: R1/R2 price experiments over the same 200 observed vehicles,
+# restricted to the 5th--95th percentile interval.
 #
-# The expensive full-sample R2 forest is not refit here. Its already-computed
-# partial-dependence medians are read from fig7_median_lines_5models.csv.
+# The expensive full-sample R2 forest is not refit here. Its saved forest is
+# reused for the same observed-vehicle price experiment.
 
 dir.create("robustness_data", showWarnings = FALSE)
 
@@ -154,65 +154,55 @@ ggsave("robustness_data/fig6_cox_coefficients_S1_R1.pdf", p6, width = 8, height 
 ggsave("robustness_data/fig6_cox_coefficients_S1_R1.png", p6, width = 8, height = 11, dpi = 300)
 
 # ── Figure 7: R1/R2 only, on the estimated 5--95% support ────────────────────
-fig7_lines <- read_csv("robustness_data/fig7_median_lines_5models.csv", show_col_types = FALSE) %>%
-  filter(model %in% c("R1", "R2"),
-         price_pct >= q05 * 100, price_pct <= q95 * 100)
-
 line_cols <- c(R1 = "#FF9900", R2 = "#CC66FF")
 line_types <- c(R1 = "dashed", R2 = "dotted")
 
-# Fit R2 on the full 5--95% range and use its survival predictions for the
-# shaded probability surface. This is intentionally the expensive full-sample
-# RSF calculation; the existing cached R2 median line is not used as a proxy.
+# Use the same 200 observed vehicles for both models. All vehicle features are
+# held fixed; only offer_price and price_diff change with the price grid.
 trim_grid <- seq(q05, q95, length.out = 101)
-decimal_grid <- seq(ceiling(q05 * 100) / 100,
-                    floor(q95 * 100) / 100, by = 0.01)
-num_s1 <- baseline_df %>% dplyr::select(all_of(terms_s1)) %>%
-  dplyr::select(where(is.numeric)) %>% names()
-fac_s1 <- baseline_df %>% dplyr::select(all_of(terms_s1)) %>%
-  dplyr::select(where(is.factor)) %>% names()
-log_s1 <- baseline_df %>% dplyr::select(all_of(terms_s1)) %>%
-  dplyr::select(where(is.logical)) %>% names()
-make_s1_newdata <- function(price_grid) {
-  nd <- tibble(price_diff = price_grid)
-  for (v in setdiff(num_s1, "price_diff")) nd[[v]] <- median(baseline_df[[v]], na.rm = TRUE)
-  for (v in fac_s1) {
-    tab <- sort(table(baseline_df[[v]], useNA = "no"), decreasing = TRUE)
-    nd[[v]] <- factor(rep(names(tab)[1], length(price_grid)), levels = levels(baseline_df[[v]]))
+set.seed(20260718L)
+reference_df <- range_df %>% sample_n(min(200L, nrow(range_df)))
+
+make_vehicle_grid <- function(reference_data, terms, price_grid) {
+  grid <- reference_data %>%
+    dplyr::select(id, fair_price, all_of(terms)) %>%
+    tidyr::uncount(length(price_grid), .id = "grid_id") %>%
+    group_by(id) %>%
+    mutate(price_ratio = rep(price_grid, length.out = n())) %>%
+    ungroup() %>%
+    mutate(price_diff = price_ratio)
+  if ("offer_price" %in% terms) {
+    grid <- grid %>% mutate(offer_price = price_ratio * fair_price)
   }
-  for (v in log_s1) {
-    mode_v <- names(which.max(table(baseline_df[[v]], useNA = "no")))
-    nd[[v]] <- as.logical(rep(mode_v, length(price_grid)))
-  }
-  for (v in num_s1) {
-    nd[[v]] <- (nd[[v]] - mean(baseline_df[[v]], na.rm = TRUE)) /
-      sd(baseline_df[[v]], na.rm = TRUE)
-  }
-  nd %>% dplyr::select(all_of(terms_s1))
+  grid %>% dplyr::select(all_of(terms))
 }
 
-num_r2 <- range_df %>% dplyr::select(all_of(terms_r1)) %>%
-  dplyr::select(where(is.numeric)) %>% names()
-fac_r2 <- range_df %>% dplyr::select(all_of(terms_r1)) %>%
-  dplyr::select(where(is.factor)) %>% names()
-log_r2 <- range_df %>% dplyr::select(all_of(terms_r1)) %>%
-  dplyr::select(where(is.logical)) %>% names()
-make_r2_newdata <- function(price_grid) {
-  nd <- tibble(price_diff = price_grid)
-  for (v in setdiff(num_r2, "price_diff")) nd[[v]] <- median(range_df[[v]], na.rm = TRUE)
-  if ("offer_price" %in% names(nd)) {
-    nd$offer_price <- price_grid * median(range_df$fair_price, na.rm = TRUE)
+make_full_vehicle_grid <- function(reference_data, price_grid) {
+  grid <- reference_data %>%
+    dplyr::select(-any_of(c("duration", "sold"))) %>%
+    tidyr::uncount(length(price_grid), .id = "grid_id") %>%
+    group_by(id) %>%
+    mutate(price_ratio = rep(price_grid, length.out = n())) %>%
+    ungroup() %>%
+    mutate(price_diff = price_ratio)
+  if ("offer_price" %in% names(grid)) {
+    grid <- grid %>% mutate(offer_price = price_ratio * fair_price)
   }
-  for (v in fac_r2) {
-    tab <- sort(table(range_df[[v]], useNA = "no"), decreasing = TRUE)
-    nd[[v]] <- factor(rep(names(tab)[1], length(price_grid)), levels = levels(range_df[[v]]))
-  }
-  for (v in log_r2) {
-    mode_v <- names(which.max(table(range_df[[v]], useNA = "no")))
-    nd[[v]] <- as.logical(rep(mode_v, length(price_grid)))
-  }
-  nd %>% dplyr::select(all_of(terms_r1))
+  grid %>% dplyr::select(-any_of(c("price_ratio", "grid_id")))
 }
+
+standardise_newdata <- function(newdata, training_data, terms) {
+  numeric_terms <- training_data %>% dplyr::select(all_of(terms)) %>%
+    dplyr::select(where(is.numeric)) %>% names()
+  newdata %>% mutate(across(all_of(numeric_terms), ~ {
+    (as.numeric(.x) - mean(training_data[[cur_column()]], na.rm = TRUE)) /
+      sd(training_data[[cur_column()]], na.rm = TRUE)
+  }))
+}
+
+vehicle_grid_s1 <- make_full_vehicle_grid(reference_df, trim_grid) %>%
+  standardise_newdata(baseline_df, terms_s1)
+vehicle_grid_r2 <- make_vehicle_grid(reference_df, terms_r1, trim_grid)
 
 message("Fitting full-sample R2 RSF for Figure 7 ", Sys.time())
 rsf_threads <- 8L
@@ -233,19 +223,30 @@ if (file.exists(rsf_r2_path)) {
 }
 message("R2 RSF fitted; OOB concordance=", round(1 - rsf_r2$prediction.error, 4))
 
-r2_grid_data <- make_r2_newdata(trim_grid)
-r2_pred <- predict(rsf_r2, data = r2_grid_data)
 t_grid <- 0:300
-surv_mat_r2 <- vapply(seq_len(nrow(r2_grid_data)), function(j) {
-  stepfun(r2_pred$unique.death.times, c(1, r2_pred$survival[j, ]))(t_grid)
+cox_baseline <- basehaz(cox_r1, centered = FALSE)
+cox_survival <- vapply(seq_along(trim_grid), function(j) {
+  rows <- seq(j, nrow(vehicle_grid_s1), by = length(trim_grid))
+  lp <- predict(cox_r1, newdata = vehicle_grid_s1[rows, , drop = FALSE], type = "lp")
+  h0 <- stepfun(cox_baseline$time, c(0, cox_baseline$hazard))(t_grid)
+  rowMeans(exp(-outer(h0, exp(lp))))
 }, numeric(length(t_grid)))
-r2_median_days <- vapply(seq_len(nrow(r2_grid_data)), function(j) {
-  crossing <- t_grid[surv_mat_r2[, j] <= 0.5]
-  if (length(crossing) == 0) NA_real_ else crossing[1]
-}, numeric(1))
+r2_pred <- predict(rsf_r2, data = vehicle_grid_r2)
+surv_mat_r2 <- vapply(seq_along(trim_grid), function(j) {
+  rows <- seq(j, nrow(vehicle_grid_r2), by = length(trim_grid))
+  rowMeans(vapply(rows, function(i) {
+    stepfun(r2_pred$unique.death.times, c(1, r2_pred$survival[i, ]))(t_grid)
+  }, numeric(length(t_grid))))
+}, numeric(length(t_grid)))
+median_from_survival <- function(survival_matrix) {
+  apply(survival_matrix, 2, function(survival_curve) {
+    crossing <- t_grid[survival_curve <= 0.5]
+    if (length(crossing) == 0) NA_real_ else crossing[1]
+  })
+}
 fig7_lines <- bind_rows(
-  fig7_lines %>% filter(model == "R1"),
-  tibble(price_pct = trim_grid * 100, days = r2_median_days, model = "R2")
+  tibble(price_pct = trim_grid * 100, days = median_from_survival(cox_survival), model = "R1"),
+  tibble(price_pct = trim_grid * 100, days = median_from_survival(surv_mat_r2), model = "R2")
 )
 contour_df <- expand.grid(t_idx = seq_along(t_grid), p_idx = seq_along(trim_grid)) %>%
   as_tibble() %>%
