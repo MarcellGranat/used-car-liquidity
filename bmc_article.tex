@@ -1,402 +1,663 @@
-%% BioMed_Central_Tex_Template_v1.06
-%%                                      %
-%  bmc_article.tex            ver: 1.06 %
-%                                       %
-
-%%IMPORTANT: do not delete the first line of this template
-%%It must be present to enable the BMC Submission system to
-%%recognise this template!!
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                                     %%
-%%  LaTeX template for BioMed Central  %%
-%%     journal article submissions     %%
-%%                                     %%
-%%          <8 June 2012>              %%
-%%                                     %%
-%%                                     %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                                                                 %%
-%% For instructions on how to fill out this Tex template           %%
-%% document please refer to Readme.html and the instructions for   %%
-%% authors page on the biomed central website                      %%
-%% https://www.biomedcentral.com/getpublished                      %%
-%%                                                                 %%
-%% Please do not use \input{...} to include other tex files.       %%
-%% Submit your LaTeX manuscript as one .tex document.              %%
-%%                                                                 %%
-%% All additional figures and files should be attached             %%
-%% separately and not embedded in the \TeX\ document itself.       %%
-%%                                                                 %%
-%% BioMed Central currently use the MikTex distribution of         %%
-%% TeX for Windows) of TeX and LaTeX.  This is available from      %%
-%% https://miktex.org/                                             %%
-%%                                                                 %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-%%% additional documentclass options:
-%  [doublespacing]
-%  [linenumbers]   - put the line numbers on margins
-
-%%% loading packages, author definitions
-
-%\documentclass[twocolumn]{bmcart}% uncomment this for twocolumn layout and comment line below
-\documentclass{bmcart}
+\documentclass[article]{sn-jnl}
 
 %%% Load packages
-\usepackage{amsthm,amsmath}
-%\RequirePackage[numbers]{natbib}
-%\RequirePackage[authoryear]{natbib}% uncomment this for author-year bibliography
-%\RequirePackage{hyperref}
+\usepackage{amsthm,amsmath,amsfonts}
+\usepackage{graphicx}
+\setkeys{Gin}{width=\linewidth}
+\usepackage{float}
+\usepackage{natbib}
+\usepackage{hyperref}
 \usepackage[utf8]{inputenc} %unicode support
-%\usepackage[applemac]{inputenc} %applemac support if unicode package fails
-%\usepackage[latin1]{inputenc} %UNIX support if unicode package fails
+%\let\citet\citep
+\newcommand{\probP}{\text{I\kern-0.15em P}}
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                                             %%
-%%  If you wish to display your graphics for   %%
-%%  your own use using includegraphic or       %%
-%%  includegraphics, then comment out the      %%
-%%  following two lines of code.               %%
-%%  NB: These line *must* be included when     %%
-%%  submitting to BMC.                         %%
-%%  All figure files must be submitted as      %%
-%%  separate graphics through the BMC          %%
-%%  submission process, not included in the    %%
-%%  submitted article.                         %%
-%%                                             %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\def\includegraphic{}
-\def\includegraphics{}
-
-%%% Put your definitions there:
-\startlocaldefs
-\endlocaldefs
-
-%%% Begin ...
 \begin{document}
 
-%%% Start of article front matter
-\begin{frontmatter}
+\title[Article Title]{Estimating Liquidity in Online Marketplaces \\ via Machine Learning and Survival Analysis}
 
-\begin{fmbox}
-\dochead{Research}
+\author[1,2]{\fnm{Marcell P.} \sur{Granát}, (ORCID: 0000-0002-4036-1500, \url{https://scholar.google.com/citations?user=BCrw9NsAAAAJ})}\email{marcigranat@student.elte.hu}
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                                          %%
-%% Enter the title of your article here     %%
-%%                                          %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\author*[3]{\fnm{Péter} \sur{Vékás}, PhD (ORCID: 0000-0002-2626-814X, \url{https://scholar.google.com/citations?user=m-CY0cMAAAAJ})}\email{peter.vekas@uni-corvinus.hu}
 
-\title{A sample article title}
+\affil[1]{\orgname{Central Bank of Hungary}}
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                                          %%
-%% Enter the authors here                   %%
-%%                                          %%
-%% Specify information, if available,       %%
-%% in the form:                             %%
-%%   <key>={<id1>,<id2>}                    %%
-%%   <key>=                                 %%
-%% Comment or delete the keys which are     %%
-%% not used. Repeat \author command as much %%
-%% as required.                             %%
-%%                                          %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\affil[2]{\orgname{Eötvös Loránd University}, \orgaddress{\street{1 Egyetem t\'{e}r}, \city{Budapest}, \postcode{1053}, \country{Hungary}}}
 
-\author[
-  addressref={aff1},                   % id's of addresses, e.g. {aff1,aff2}
-  corref={aff1},                       % id of corresponding address, if any
-% noteref={n1},                        % id's of article notes, if any
-  email={jane.e.doe@cambridge.co.uk}   % email address
-]{\inits{J.E.}\fnm{Jane E.} \snm{Doe}}
-\author[
-  addressref={aff1,aff2},
-  email={john.RS.Smith@cambridge.co.uk}
-]{\inits{J.R.S.}\fnm{John R.S.} \snm{Smith}}
+\affil*[3]{\orgdiv{Institute of Operations and Decision Sciences}, \orgname{Corvinus University of Budapest}, \orgaddress{\street{8 F\H{o}v\'{a}m t\'{e}r}, \city{Budapest}, \postcode{1093}, \country{Hungary}}}
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                                          %%
-%% Enter the authors' addresses here        %%
-%%                                          %%
-%% Repeat \address commands as much as      %%
-%% required.                                %%
-%%                                          %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\abstract{
+Estimating market liquidity is critical for buyers and sellers navigating markets for heterogeneous goods. This paper introduces an \textcolor{red}{integrated workflow} for analyzing liquidity across diverse online marketplaces using machine learning and survival analysis.\\
+Our three-step approach estimates the expected time to sell a product as a function of its offer price: (1) data collection and preparation, (2) dimensionality reduction and market value estimation using machine learning, and (3) survival analysis.\\
+We demonstrate the effectiveness of \textcolor{red}{the proposed workflow} through a case study of a popular online used car marketplace. Our results reveal that eXtreme Gradient Boosting outperforms other methods in predicting the price-to-value ratio, which is the dominant factor influencing liquidity, measured as time to sell, and highlights the most important determinants of market liquidity.\\
+Our analysis demonstrates the broad applicability of the proposed framework to online marketplaces with diverse goods and significant liquidity considerations. Additionally, the \textcolor{red}{workflow} can be used by market analysts, and integrated into online marketplace interfaces to inform sellers of expected selling times based on their offer prices and product characteristics.}
 
-\address[id=aff1]{%                           % unique id
-  \orgdiv{Department of Science},             % department, if any
-  \orgname{University of Cambridge},          % university, etc
-  \city{London},                              % city
-  \cny{UK}                                    % country
-}
-\address[id=aff2]{%
-  \orgdiv{Institute of Biology},
-  \orgname{National University of Sciences},
-  %\street{},
-  %\postcode{}
-  \city{Kiel},
-  \cny{Germany}
-}
+\keywords{empirical economics, market liquidity, online marketplaces, machine learning, survival analysis.}
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                                          %%
-%% Enter short notes here                   %%
-%%                                          %%
-%% Short notes will be after addresses      %%
-%% on first page.                           %%
-%%                                          %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\maketitle
 
-%\begin{artnotes}
-%%\note{Sample of title note}     % note to the article
-%\note[id=n1]{Equal contributor} % note, connected to author
-%\end{artnotes}
-
-\end{fmbox}% comment this for two column layout
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                                           %%
-%% The Abstract begins here                  %%
-%%                                           %%
-%% Please refer to the Instructions for      %%
-%% authors on https://www.biomedcentral.com/ %%
-%% and include the section headings          %%
-%% accordingly for your article type.        %%
-%%                                           %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\begin{abstractbox}
-
-\begin{abstract} % abstract
-\parttitle{First part title} %if any
-Text for this section.
-
-\parttitle{Second part title} %if any
-Text for this section.
-\end{abstract}
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                                          %%
-%% The keywords begin here                  %%
-%%                                          %%
-%% Put each keyword in separate \kwd{}.     %%
-%%                                          %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\begin{keyword}
-\kwd{sample}
-\kwd{article}
-\kwd{author}
-\end{keyword}
-
-% MSC classifications codes, if any
-%\begin{keyword}[class=AMS]
-%\kwd[Primary ]{}
-%\kwd{}
-%\kwd[; secondary ]{}
-%\end{keyword}
-
-\end{abstractbox}
-%
-%\end{fmbox}% uncomment this for two column layout
-
-\end{frontmatter}
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                                            %%
-%% The Main Body begins here                  %%
-%%                                            %%
-%% Please refer to the instructions for       %%
-%% authors on:                                %%
-%% https://www.biomedcentral.com/getpublished %%
-%% and include the section headings           %%
-%% accordingly for your article type.         %%
-%%                                            %%
-%% See the Results and Discussion section     %%
-%% for details on how to create sub-sections  %%
-%%                                            %%
-%% use \cite{...} to cite references          %%
-%%  \cite{koon} and                           %%
-%%  \cite{oreg,khar,zvai,xjon,schn,pond}      %%
-%%                                            %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-%%%%%%%%%%%%%%%%%%%%%%%%% start of article main body
-% <put your article body there>
-
-%%%%%%%%%%%%%%%%
-%% Background %%
 %%
-\section*{Content}
-Text and results for this section, as per the individual journal's instructions for authors.
+\section{Introduction} \label{intro}
 
-\section*{Section title}
-Text for this section\ldots
-\subsection*{Sub-heading for section}
-Text for this sub-heading\ldots
-\subsubsection*{Sub-sub heading for section}
-Text for this sub-sub-heading\ldots
-\paragraph*{Sub-sub-sub heading for section}
-Text for this sub-sub-sub-heading\ldots
+Online marketplaces have become integral to today's economy and everyday life, serving as platforms for the exchange of goods and services with unprecedented accessibility and efficiency. These marketplaces cater to a diverse range of products, from everyday essentials to specialized items like used cars and real estate, making them vital components of the modern digital economy. Understanding the dynamics of such platforms -- particularly pricing and liquidity -- offers critical insights for buyers, sellers, and policymakers.
 
-In this section we examine the growth rate of the mean of $Z_0$, $Z_1$ and $Z_2$. In
-addition, we examine a common modeling assumption and note the
-importance of considering the tails of the extinction time $T_x$ in
-studies of escape dynamics.
-We will first consider the expected resistant population at $vT_x$ for
-some $v>0$, (and temporarily assume $\alpha=0$)
-%
-\[
-E \bigl[Z_1(vT_x) \bigr]=
-\int_0^{v\wedge
-1}Z_0(uT_x)
-\exp (\lambda_1)\,du .
-\]
-%
-If we assume that sensitive cells follow a deterministic decay
-$Z_0(t)=xe^{\lambda_0 t}$ and approximate their extinction time as
-$T_x\approx-\frac{1}{\lambda_0}\log x$, then we can heuristically
-estimate the expected value as
-%
-\begin{equation}\label{eqexpmuts}
-\begin{aligned}[b]
-&      E\bigl[Z_1(vT_x)\bigr]\\
-&\quad      = \frac{\mu}{r}\log x
-\int_0^{v\wedge1}x^{1-u}x^{({\lambda_1}/{r})(v-u)}\,du .
-\end{aligned}
+To analyze these marketplaces, machine learning and survival analysis provide a complementary toolbox. Machine learning excels at uncovering patterns and relationships in large datasets, offering predictive power for pricing and market trends. Meanwhile, survival analysis models time-to-event outcomes, making it particularly suitable for studying the liquidity of goods in online marketplaces, such as the time it takes for a product to sell.
+
+For example, cars are one of the most expensive consumer durables in households, so buyers carefully consider their decisions. These vehicles are commonly resold in online marketplaces after use, and it is important to know how much owners can sell their cars for and how long it will take. The value of each vehicle varies, so to estimate how quickly it will sell at a given price, one must first assess its actual value. Intuitively, a very important determinant of the time to sell is the price-to-value ratio. Additionally, car characteristics also influence the speed of a sale. Beyond advancing economic knowledge, understanding these mechanisms can provide valuable information to all players in online marketplaces. In particular, dealers' planning can be helped by knowing how quickly they will be able to dispose of the assets they currently hold, which may have storage costs and capacity constraints.
+
+\textcolor{red}{Our paper contributes to the growing literature on online marketplaces by demonstrating how machine learning-based valuation and survival analysis can be integrated into a coherent empirical workflow for estimating liquidity in markets for heterogeneous goods. Rather than introducing a fundamentally new methodological approach, we combine established machine learning techniques for market value estimation with Cox proportional hazards modeling and random survival forests to estimate time-to-sale as a function of the price-to-value ratio and product characteristics. This applied methodological integration provides a practical and transferable framework for analysing liquidity in heterogeneous online marketplaces.}
+
+We present a literature review and the proposed \textcolor{red}{methodological workflow} in Sections~\ref{literature} and \ref{methods}, followed by demonstrating its effectiveness and potential applicability to a wide range of online markets through a case study on the Hungarian used car market in Section~\ref{case} and the associated numerical results in Section~\ref{res}. Finally, we conclude our paper with a summary and limitations in Section~\ref{con}.
+
+\section{Literature review}\label{literature}
+
+\citet{rosen} introduced the popular framework of hedonic pricing models to estimate the impact of attributes on prices of heterogeneous goods. These models decompose the price into constituent characteristics, allowing for an assessment of how each feature contributes to the overall value. Although widely used, these traditional econometric approaches rely on restrictive functional forms and face difficulties handling the high-dimensional feature spaces typical of modern online marketplaces.
+
+Machine learning techniques such as random forests, support vector machines, and artificial neural networks have also been employed in this domain to overcome these limitations and improve predictive accuracy. For example, \cite{pudaruth2014predicting} applies machine learning techniques to predict used car prices, achieving varying degrees of accuracy across different models. 
+\citet{pal2017how} propose random forests to predict prices based on various features, achieving substantial accuracy and highlighting the importance of feature selection in predictive modeling.  
+\citet{pangallo2018home} investigate if online interest can be used as a proxy of housing demand using supervised machine learning techniques on data from online home advertisements.
+\citet{usedCarPrice2021} develop a pricing model for used cars in online marketplaces based on factors like mileage, manufacturing year, fuel consumption, and engine size. 
+\citet{usedCarPrediction2022} utilize supervised learning methods to predict used car prices in the Croatian market, incorporating features such as production year and mileage. 
+\citet{akyuz2023novel} introduce a hybrid model combining decision trees, support vector machines, and artificial neural networks to enhance house price estimation.
+\cite{saini2023performance} evaluate the performance of popular machine learning models, finding that eXtreme Gradient Boosting (XGBoost) outperforms others with an R² score of 0.81.  
+\citet{carPriceQuotes2023} demonstrate on car datasets that recent advancements in deep learning have further expanded the capabilities of these tools, capturing complex feature relationships and providing robust price estimates.
+\citet{cilgin2024hybrid} develop a machine learning architecture that integrates clustering and stacking ensemble techniques, achieving high accuracy in real estate price prediction. 
+\citet{madhusudhanan2024probsaint} introduce ProbSAINT, a probabilistic tabular regression model that not only provides accurate point predictions but also quantifies uncertainty.
+
+While these studies achieve strong predictive performance, they focus almost exclusively on price estimation, leaving aside the temporal aspect of how long it takes for a product to sell. In contrast, survival analysis provides a complementary framework that models time-to-event outcomes and is particularly suited for analyzing liquidity in online marketplaces. \citet{usedCarSurvival2018} employs survival analysis to investigate the lifespan of used car advertisements on online platforms like Craigslist. By treating the delisting of an advertisement as a sale event, he explores how factors like asking price and vehicle attributes influence time-to-sale, yielding actionable insights into market liquidity. A broader methodological review by \citet{deepLearningSurvival2024} highlights the convergence of deep learning and survival analysis, emphasizing the potential of neural networks to model time-to-event outcomes and to integrate diverse data types, such as numerical features and unstructured data like images or text.
+
+Regarding the economic background of these marketplaces, \cite{akerlof1970lemons} examine the concept of information asymmetry in markets of heterogeneous goods, as illustrated by the used car market, highlighting how quality uncertainty can lead to inefficiencies—a phenomenon termed the ``market for lemons''. This theory suggests that sellers possess more information about a product's quality than buyers, potentially resulting in adverse selection and market failure. Such information asymmetries make liquidity analysis particularly relevant for heterogeneous goods.
+
+\textcolor{red}{Liquidity is a multidimensional concept whose appropriate measurement depends on the institutional characteristics of the market under consideration. In continuously traded financial markets, commonly discussed dimensions include tightness, immediacy, depth, breadth, and resiliency, while empirical indicators include bid–ask spreads, turnover measures, and price-impact measures \citep{sarr2002measuring}. Market depth and the sensitivity of prices to order flow are also central to the market-microstructure model of \citet{kyle1985continuous}. These concepts are particularly applicable to markets in which bid and ask quotes, transaction volumes, order flow, and high-frequency price changes are observable. However, no single liquidity measure is universally appropriate, and market-specific characteristics and data availability must be considered when selecting an empirical measure \citep{sarr2002measuring}.}
+
+\textcolor{red}{Online marketplaces for durable and heterogeneous goods differ substantially from continuously traded financial markets. Transactions are relatively infrequent, individual items are imperfect substitutes, sellers post item-specific asking prices, and information on order-book depth, bid–ask spreads, and realized price impact is generally unavailable. In comparable markets for heterogeneous durable assets, particularly residential real estate, days on market is used as an indicator of market liquidity \citep{zhu2016days}. This measure captures the speed with which a listed asset leaves the market under the prevailing asking price and market conditions. Research on residential property markets further shows that asking-price decisions and seller characteristics are systematically associated with expected time on market and the probability of sale \citep{genesove1997equity,anglin2003tradeoff}. Following this literature, the present study operationalizes liquidity through listing duration. Because the available data identify the disappearance of an advertisement rather than a verified transaction, the empirical measure is more precisely interpreted as time-to-delisting used as a proxy for time-to-sale.}
+
+Despite these advances, prior research on price prediction and liquidity modeling has largely evolved in isolation. Machine learning–based studies excel at estimating market values but typically ignore how pricing affects selling time, while survival analysis–based studies effectively model time-to-sale but treat offer prices as exogenous and fixed, without accounting for whether they represent fair market value. This separation limits the ability to jointly analyze pricing and liquidity, especially in markets characterized by heterogeneity and changing conditions.
+
+\textcolor{red}{Building on these two strands of literature, our study demonstrates how machine learning-based valuation and survival analysis can be integrated into a unified empirical workflow. Specifically, we employ established machine learning techniques to estimate market values and subsequently apply Cox regression and random survival forests to model expected time-to-sale as a function of the price-to-value ratio and product characteristics. The contribution is therefore an applied methodological integration rather than the development of a new prediction or survival-analysis method. The use of an interpretable Cox model in the final stage preserves interpretability, while the random survival forests aims to maximize predictive accuracy.}
+
+\textcolor{red}{In summary, this paper contributes to the literature in three ways: (1) it demonstrates how machine learning-based valuation and survival analysis can be integrated into a single empirical workflow, (2) it illustrates the applicability of this integrated workflow to heterogeneous goods in dynamic online markets through a case study of the Hungarian used car market, and (3) it combines accurate market value estimation with survival modeling to analyse the relationship between pricing and liquidity.}
+
+\section{Methodological \textcolor{red}{workflow}} \label{methods}
+
+\textcolor{red}{The objective of this study is to present an integrated empirical workflow that enables the joint assessment of market value and liquidity in online marketplaces for heterogeneous goods.} The overall workflow consists of three principal steps:
+\begin{enumerate}
+ \item data collection and preparation, 
+ \item dimensionality reduction and market value estimation via supervised learning, and
+ \item survival analysis.
+\end{enumerate}
+Each step is motivated by theoretical considerations related to market heterogeneity, data structure, and the need to balance predictive accuracy with interpretability.
+
+\subsection{Data collection and preparation} \label{data}
+
+Estimating liquidity in online marketplaces requires granular and temporally consistent data that capture both item characteristics and listing dynamics. Two main data acquisition strategies are suitable for this purpose: webscraping and Application Programming Interfaces (APIs). Both approaches allow the systematic collection of advertisements at regular intervals, ensuring that each listing’s lifetime, pricing history, and observable attributes are recorded.
+
+Webscraping retrieves publicly available information from marketplace websites, while APIs—where accessible—offer a structured and legally compliant data source that often includes metadata not available on front-end interfaces. Data should be collected frequently enough to observe the full life cycle of listings, including price changes and delisting dates. The resulting dataset must then be cleaned, filtered, and validated to ensure internal consistency and external reliability. Although implementation details (e.g., scraping tools or programming languages) may vary, the key design principle is the temporal completeness and accuracy of listing-level data.
+
+We assume that for every item $i=1,2,\ldots,n$, its observable characteristics are given by $x_i=(p_i, u_i, v_i)$, where $p_i$ denotes the offer price, $u_i$ represents quantitative attributes, and $v_i$ encodes qualitative attributes as binary variables. Sales outcomes are represented by $y_i=(s_i,t_i)$, where $s_i=1$ if the item is sold (i.e., delisted) and 0 otherwise, and $t_i$ measures its time on the market. Following \citet{usedCarSurvival2018}, we treat delisting as a proxy for successful sale, an assumption supported by negligible listing costs, industry practices such as the Cox Dealer Delisted Price Index \citep{cox2023}, and the rarity of identical relistings. This proxy enables the estimation of selling times even in the absence of direct transaction data.
+
+\subsection{Dimensionality reduction and market value estimation} \label{ml}
+
+Online marketplaces feature highly heterogeneous products with a large number of categorical attributes and relatively few continuous ones. This leads to multicollinearity and high-dimensional design matrices that challenge both interpretability and computational feasibility. To mitigate these issues, we apply dimensionality reduction to the one-hot encoded qualitative characteristics $v_i$ using Multiple Correspondence Analysis (MCA), a method particularly suited for categorical variables \citep{abdi2007multiple, venables2013modern}. Factors with eigenvalues exceeding the average are retained \citep{kaiser1960application}, yielding reduced feature representations $v_i^* = v_i R$ and updated characteristics $x_i^* = (p_i, u_i, v_i^*)$. 
+
+This step balances two competing objectives: dimensional parsimony and preservation of interpretability. While techniques such as autoencoders could achieve more efficient compression, MCA was chosen because it allows straightforward mapping of the derived factors back to interpretable categorical dimensions, aligning with our aim to maintain transparency throughout the pipeline.
+
+
+
+In the next stage, supervised machine learning models are used to estimate the market value $\pi_i$ of each item conditional on its characteristics:
+\begin{align*}
+\pi_i = f(u_i, v_i^*, \omega),
+\end{align*}
+where $f$ denotes the trained model with hyperparameters $\omega$. We employ machine learning rather than conventional econometric models to enhance predictive accuracy and capture nonlinear feature interactions, as demonstrated in related literature \citep{gareth2013introduction}. Models such as tree-based ensembles (e.g., Gradient Boosting Machines, XGBoost, LightGBM) and neural networks can flexibly approximate complex relationships between attributes and prices. 
+
+However, our framework does not pursue causal inference but rather accurate estimation of market value as an input to the subsequent survival model. Hence, model selection focuses on predictive performance rather than parameter interpretability. Optimal algorithms and hyperparameters are selected based on a chosen performance metric (e.g., MSE or MAE) using robust validation schemes such as repeated $k$-fold cross-validation or bootstrapping. After training, the ratio of the actual offer price to the estimated market value defines the price-to-value ratio:
+\begin{equation*}
+r_i = \frac{p_i}{\pi_i}.
+\end{equation*}
+This ratio operationalizes the concept of overpricing and underpricing, linking valuation to liquidity in the final stage.
+
+\subsection{Survival analysis} \label{cox}
+
+The final step models time-to-sale as a function of the price-to-value ratio and item characteristics. We employ the Cox proportional hazards model \citep{cox1972regression}:
+\begin{equation}
+H_i(t, r) = e^{\beta u_i + \gamma v_i + \delta r} H_0(t),
 \end{equation}
-%
-Thus we observe that this expected value is finite for all $v>0$ (also see \cite{koon,xjon,marg,schn,koha,issnic}).
+where $H_i(t, r)$ is the cumulative hazard and $H_0(t)$ the baseline hazard. The choice of the Cox model reflects both theoretical and practical considerations. Unlike fully parametric survival models, the Cox model does not assume a specific distribution of selling times, making it suitable for heterogeneous goods with unknown hazard shapes. Moreover, compared to machine learning–based survival methods such as random survival forests, Cox regression retains interpretability and provides direct estimates of the marginal effects of pricing and product attributes on the selling hazard. This interpretability is central to our research question, which aims to quantify how deviations from market value influence liquidity.
 
+The proportional hazards assumption—that covariate effects remain constant over time—can be evaluated using scaled Schoenfeld residuals \citep{grambsch1994proportional}. If violations arise, remedies include stratified Cox models or time-dependent covariates \citep{fisher1999time, zhang2018time}. To avoid overfitting given the potentially large number of covariates, we propose to estimate the Cox model with LASSO regularization \citep{glmnet}, selecting the penalty parameter $\lambda$ via cross-validation and measuring fit with Harrell’s concordance index \citep{schmid2016use}. Variables retained by LASSO are then re-estimated in an unregularized model to obtain unbiased coefficients.
 
-\section*{Appendix}
-Text for this section\ldots
+The survival function, derived as
+\begin{align*}
+G_i(t, r) = \exp[-H_i(t, r)],
+\end{align*}
+captures the probability that an item remains unsold beyond time $t$. Averaging these functions across selected subsets or the whole set of listings allows for the empirical assessment of liquidity patterns across categories, price segments, or over time.
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                                          %%
-%% Backmatter begins here                   %%
-%%                                          %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+This design ensures coherence between methodological choices and research objectives. Dimensionality reduction addresses the high cardinality of categorical attributes while preserving interpretability; machine learning provides unbiased, flexible estimation of market values under nonlinear relationships; and the Cox model translates these estimates into interpretable liquidity metrics. Together, these components bridge the gap between valuation and time-to-sale modeling, offering a theoretically grounded and empirically tractable framework for studying heterogeneous goods in dynamic online marketplaces.
+
+\section{Case study: the online used car market in Hungary}\label{case}
+
+To illustrate our proposed approach on real-world data, we turn to the website \texttt{www.hasznaltauto.hu}, widely recognized as the largest online marketplace for used cars in the Hungary, significantly surpassing any competitor in terms of listings, web traffic, and overall market reach \citep{hungarytoday2024, portfolio2024}. It hosts on average over 110,000 active listings at any given time, totaling roughly one million vehicle advertisements annually, making it Hungary’s largest database for used vehicles. Recent web analytics confirm that it receives around 11 million visits monthly, far exceeding the closest competitors, whose monthly traffic remains significantly lower \citep{similarweb2024}.
+
+We shall focus on two research questions: (Q1) \textbf{the relationship between the selling time and the price-to-value ratio}, and (Q2) \textbf{how other vehicle characteristics influence selling time}.
+\begin{figure}[H]
+    \centering
+    \makebox[\linewidth][c]{%
+        \includegraphics[width=\textwidth]{figures/mainsteps_updated.png}
+    }
+    \caption{Overview of the study design}
+    \label{fig:mainsteps}
+\end{figure}
+
+We illustrate the study design in Figure~\ref{fig:mainsteps}. We shall present the practical implementation of the phases of the analysis described in Section~\ref{methods} in separate subsections.
+
+\subsection{Data collection and preparation}
+
+We used webscraping to regularly collect data including 250 observed characteristics from all car advertisements posted on \texttt{www.hasznaltauto.hu} between May 2021 and March 2022, a period spanning 10 months. Due to technical difficulties, it was not possible to download all data daily without omission.\footnote{But with a personal computer dedicated to this purpose, the process will continue without interruption in the future.} Appendix~\ref{calendar} shows the days on which data were downloaded. We scraped data from 613,604 advertisements throughout the period.
+
+We collected the IDs and prices of all cars available on each day, as well as all vehicle characteristics that were first available on that day. In other words, we assumed that all technical details of a given car remained constant over the lifetime of the advertisement in order to reduce the computational need for regular data downloads and the memory size of the data collected. We then omitted advertisements of cars whose prices changed during their lifetimes, as our goal was to estimate how long it takes to sell a car for a given fixed price. Following academic and industry standards, we used delisting as an acceptable proxy for selling.
+
+Cars sometimes temporarily disappear from listings when a buyer places a down payment. For simplicity in compiling our analysis dataset, we treated all cars no longer listed on the website by March 14, 2022 (when data collection ended), as cars sold by the end of March 2022. Due to the regular downloading, it is known when a particular car advertisement started and ended, so it is possible to calculate how long it took to sell, which we will use in survival models.
+
+An important technical detail for the analysis is that three types of data are linked to each car during data collection: 
+\begin{enumerate}
+    \item \textit{Identifiers and offer prices}, which are downloaded daily.
+    \item \textit{General characteristics} of cars, which are available for all cars (sometimes refused to be filled in). These 23 variables include the number of kilometers driven, the year of construction, engine power, etc., and are categorical or numeric (see the full list in Figure \ref{fig:visdat}). 
+    \item \textit{Accessories} that only some cars have, such as cruise control, bluetooth, leather seats, etc. These are listed in the descriptions of cars. We created binary variables (whether the car has them or not) for all the accessories that occur. This gave us a total of 235 dummy variables, from which we later created factor scores using MCA to reduce the number of dimensions.
+\end{enumerate}  
+
+\begin{figure}[ht]
+    \centering
+    \makebox[\linewidth][c]{%
+        \includegraphics[width=1.3\textwidth]{figures/carvisdat.png}}  
+    \caption{Missingness among the general characteristics of cars.}
+    \label{fig:visdat}
+    \vspace{1ex} % Adjust space between caption and note if needed
+    \footnotesize
+    Values in parentheses indicate the proportions of missing data. This figure was created on a simple random sample of 10,000 advertisements (the proportions remained stable after regenerating the sample).
+\end{figure}
+
+We imputed missing general characteristics by the $k$ Nearest Neighbors (KNN) procedure. The ratio of missing data points is shown in Figure \ref{fig:visdat} for each variable. We applied $k=5$ and Gower’s distance \citep[p.~5]{liao_missing_2014}, which is well-suited for datasets containing both categorical and numeric variables.\footnote{Gower's distance is calculated as the average of the variable-wise distances between observations. For categorical variables, the distance is 0 if the values are identical and 1 otherwise. For numeric variables, the distance is the absolute difference between values, normalized by the range of the variable.}
+Including all possible predictor variables in the KNN algorithm involves considerable computational effort, so we used theoretical considerations to determine the most important predictors for each variable and whether to treat them as categorical or numeric.\footnote{For example, we considered car tire size with 3 possible values to be categorical, as it is usually a characteristic of a car type, strongly related to the price of the car, and its impact on the price is not linear, i.e., there are sizes that are significantly more expensive for premium models. This assumption was motivated by the advice of tire manufacturer and distributor Schnell Service 2000 Kft.} Table \ref{table:impute} lists the imputed variables with their predictors that we used in the KNN imputation procedure.
+
+\begin{table}
+
+\caption{Variables used for imputation.}
+\label{table:impute}
+\centering
+\begin{tabular}{p{0.3\linewidth} | p{0.6\linewidth}}
+\hline
+\textbf{Imputed variable} & \textbf{Predictors}\\
+\hline
+Cylinder capacity & Brand, year of manufacture, number of persons transported\\
+\hline
+Cylinder layout & Brand, year of manufacture, cylinder capacity, engine performance\\
+\hline
+Number of doors & Brand, year of manufacture, own weight, number of persons transported\\
+\hline
+Number of persons transported & Brand, year of manufacture, own weight\\
+\hline
+Own weight & Brand, year of manufacture, engine performance, number of persons transported, number of doors\\
+\hline
+Tire size 1 & Brand, year of manufacture, own weight\\
+\hline
+Tire size 2 & Brand, year of manufacture, own weight\\
+\hline
+Tire size 3 & Brand, year of manufacture, own weight\\
+\hline
+Total weight & Brand, year of manufacture, engine performance, number of persons transported, number of doors\\
+\hline
+Trunk & Brand, year of manufacture, number of persons transported, own weight, total weight\\
+\hline
+Type of fuel & Brand, year of manufacture, engine performance, cylinder capacity\\
+\hline
+Wheel drive & Brand, year of manufacture, engine performance, type of fuel\\
+\hline
+\end{tabular}
+\end{table}
+
+There may, of course, be intentional or unintentional typing errors in the filled-in advertising forms. It is the most critical for our analysis if the offer price is not given correctly. We omitted advertisements with offer prices below HUF 300,000 or above HUF 30,000,000, which was the case for about 10,000 vehicles. In most cases, the advertising price was HUF 1, which was presumably entered to display the car in front of the advertisements in ascending order by price. In a few cases, we found car advertisements with prices above HUF 30,000,000 that were very unrealistic based on their technical details, and their inclusion could have severely distorted the analysis. We determined the lower and upper limits by browsing the advertisements on the website, setting a realistic range of values for a used car. We also removed advertisements of cars whose  mileages were not reported, as this is likely to have a strong influence on prices, and imputing it would lead to very noisy estimates. After removing all outliers and handling missing data, we performed the modelling on a total of 566,998 complete observations.
+
+Table \ref{table:offer} provides an overview of the offer prices. As can be seen in the table, prices on the second-hand car market increased during the observation period, just like prices in the total vehicle market, as \citet{kshprice} documented a 4.5\% price increase in vehicle purchases in 2021. This illustrates that the market is not stable over time, which may be due to changes in the economic environment.\footnote{Price fluctuations may reflect changes in the exchange rate, as numerous used automobiles are imported into Hungary. Consumers' car purchases may also be affected by the economic cycle. For instance, only 61,324 passenger cars were placed on the Hungarian market after the financial crisis, in 2010,compared to 149,137 in 2000 and 295,431 in 2018 \citep{kshyearbook}.} The descriptive statistics also reveal the strongly positively skewed and leptokurtic distribution of the prices. Hence, we will use the logarithm of the offer price in our models.
+
+\begin{table}[ht]
+
+  \caption{Descriptive statistics of offer prices, considering only the cars used in the modeling, without outliers. Prices are denominated in HUF.}
+  \label{table:offer}
+
+\centering
+\begin{tabular}[t]{l c c c c c}
+\hline
+Quarter & Mean & Median & Standard deviation & Skeness & Kurtosis\\
+\hline
+2021-04/2021-07 & 3,710,100 & 1,949,000 & 4,821,653 & 2.795249 & 11.63271\\
+
+2021-07/2021-10 & 3,774,025 & 1,950,000 & 4,883,133 & 2.731550 & 11.19031\\
+
+2021-10/2022-01 & 3,904,783 & 1,990,000 & 5,057,759 & 2.626280 & 10.32879\\
+
+2022-01/2022-04 & 4,068,776 & 2,200,000 & 4,873,486 & 2.524668 & 10.10797\\
+\hline
+Total & 3,871,298 & 1,999,000 & 4,931,980 & 2.659425 & 10.71338\\
+\hline
+\end{tabular}
+\end{table}
+
+To visualise the distribution of the times to sell, we computed the Kaplan-Meier estimate of the survival function, and plotted it in Figure \ref{fig:kaplan}. The median survival time is 11 days, while the average survival time is 21.1 days. Not surprisingly, this reveals that the distribution of selling times is also positively skewed.\footnote{Selling times have a lower bound of zero, but no upper bound in theory (the length of the observation window in practice).}
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics{figures/km_quarterly-1.png}
+      \caption{Kaplan-Meier estimate of the survival function.}
+    \label{fig:kaplan}
+\end{figure}
+
+\subsection{Dimensionality reduction} \label{mca}
+
+Following data preparation, we reduced the dimensionality of the numerous qualitative features of used cars by means of MCA. We used the brand and all accessories variables for this purpose.\footnote{The application of MCA was actually indispensable here, as some supervised machine learning methods such as random forecast failed to handle the multitude of dummy variables arising from car brands.} We selected the number of MCA factors by keeping all factors with eigenvalues greater than the average of the eigenvalues. This yielded 236 factors out of more than 600 binary variables, resulting in a significant reduction in computational demand.
+
+\subsection{Supervised learning} \label{price}
+
+Following dimensionality reduction, we applied supervised learning to \textcolor{red}{predict the observed advertised asking price of each vehicle from its observable characteristics}, using the following techniques:
+\begin{itemize}
+ \item Linear Regression,
+  \item CART Regression Trees, 
+  \item Random Forests, 
+  \item eXtreme Gradient Boosting (XGBoost), 
+  \item $k$ Nearest Neighbors (KNN), 
+  \item Artificial Neural Networks (ANN),
+  \item Support Vector Machines (SVM).
+\end{itemize}
+
+We tuned the hyperparameters of the models in a stratified
+$k$-fold cross-validation framework: we selected a sample of 10,000 (this was necessary due to the high computational demands of the models) from the observations sold until July, and split it 10 times into training (9,000 observations) and validation sets (1,000 observations), stratified by quartiles of the offer price. We chose the hyperparameter combination with the highest average $R^2$ in the 10 validation samples.
+
+After tuning, we created a test sample of 10,000 cars sold before July 2021 in order to select the best out of 7 candidate models.
+
+Table \ref{tab:runtime} displays the number of hyperparameters, the number of parameter combinations, and computation times\footnote{CPU: Apple M1 Pro (8 cores in parallel, the combination numbers of the tested hyperparameters are therefore multiples of 8), RAM: 17,2 GB.} per model. See \ref{tuning} for a full list of tuned hyperparameters.
+
+\begin{table}
+
+\caption{Number of hyperparameters, combination of tested parameters, and total runtime of hyperparameter tuning.}
+\label{tab:runtime}
+\centering
+\begin{tabular}[t]{l c c c}
+\hline
+Model & \# hyperparameters & \# combinations & Runtime (sec)\\
+\hline
+EXtreme Gradient Boosting Training & 7 & 128 & 66,280\\
+
+Ordinary Least Squares & 0 & 1 & 4\\
+
+Single-hidden-layer neural network & 3 & 46 & 37,353\\
+
+K-Nearest Neighbor & 3 & 32 & 213,280\\
+
+Random Forest & 2 & 32 & 60,923\\
+
+Linear support vector machines & 3 & 128 & 184,857\\
+
+Regression tree & 3 & 64 & 814\\
+\hline
+\end{tabular}
+\end{table}
+
+As supply prices generally increased in the market (see Table \ref{table:offer}), we grouped advertisements into groups of 10,000 by sales time and built models to estimate market prices on each subsample, thus effectively filtering out inflation during the period. As there are also cars that were already available before March 2022 but had not yet been sold by the end of the data collection period, we estimated the price of unsold cars using a model that was trained on the last subsample of sold cars.
+
+\subsection{Survival analysis} \label{surv}
+
+After estimating the market values of cars by predictive models, we computed the ratios of those to the offer prices to determine the price-to-value ratios, which -- along with several car characteristics -- can be used to estimate \textit{selling times} by the Cox proportional hazards model with LASSO regularization. As tuning the penalty hyperparameter $\lambda$ by $k$-fold cross-validation is a computationally demanding process, we only used a random sample of 10,000 observations for that, but later estimated the best Cox model on all observations. After variable selection, we fitted the unregularized Cox model with the terms selected by LASSO.
+
+\section{Results} \label{res}
+
+\subsection{Supervised learning}
+
+The main results of the models used to estimate the price-to-value ratios $r_i$ are visualised in Figure \ref{fig:tune_results}, while the predictive performance on the validation set for each combination of hyperparameters is shown in more detail in Appendix \ref{tuning}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics{figures/validation.pdf}
+    \caption{Comparing the estimation accuracy of the investigated models.}
+    \label{fig:tune_results}
+\end{figure}
+
+Figure \ref{fig:tune_results} demonstrates that the EXtreme Gradient Boosting Training model has the best predictive capacity, and although it has a smaller average $R^2$ in the test set than in the validation set, it still performs significantly better than all other models (no overlapping confidence intervals). This confirms the outstanding performance of the EXtreme Gradient Boosting Training model among several procedures, which has been documented by previous research \citep{nguyen2020predicting, sheridan2016extreme}. Other aspects of the ranking of the models also corresponds to those seen in the literature. For example \citet{jahani2017improving} also documented that SVM outperforms random forest models, and KNN performs even worse than simple econometric models.
+
+Using the predictions of the EXtreme Gradient Boosting Training model, we calculated price-to-value ratios. Table \ref{tab:valueformoney} reports the quartiles and standard deviation of these. Half of the offer prices do not differ from the predicted values by more than 3\%. However, the most overpriced car is offered for more than three times its worth based on the estimation. This value is still plausible\footnote{Not surprisingly, since cars with outlier offer prices are ignored in the analysis, as described in Subsection \ref{data}.}, but it is a reasonable precaution to perform a robustness check on the survival model by omitting these outlier values.
+
+\begin{table}
+
+\caption{Descriptive statistics of price-to-value ratios, computed as the proportions of offer prices to predicted values from eXtreme Gradient Boosting. To report in this table we subtracted 1 from the values.}
+\label{tab:valueformoney}
+\centering
+\begin{tabular}[t]{l c c c c c c}
+\hline
+Quarter & Min (\%) & L. quartile (\%) & Median (\%) & H. quartile (\%) & Max (\%)\\
+\hline
+2021/04-2021/07 & -48.13\% & -2.83\% & -0.08\% & 2.66\% & 61.95\%\\
+
+2021/07-2021/10 & -51.17\% & -2.69\% & 0.06\% & 2.87\% & 208.45\%\\
+
+2021/10-2022/01 & -50.43\% & -2.75\% & 0.07\% & 2.96\% & 198.91\%\\
+
+2022/01-2022/04 & -47.48\% & -2.63\% & 0.10\% & 2.89\% & 124.62\%\\
+\hline
+Total & -51.17\% & -2.72\% & 0.06\% & 2.89\% & 208.45\%\\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Survival analysis} \label{surv_result}
+
+Tuning the Cox model with LASSO regularization using the one-standard-error criterion yielded the optimal regularization hyperparameter $\lambda=0.0178$. Using this value, we obtained a model with a total of 55 predictors. We visualize the tuning process in Figure \ref{fig:cv}. 
+
+\begin{figure}[H]
+    \centering
+    \includegraphics{figures/cvfit-2.png}
+      \caption{$10$-fold cross-validation results for finding the optimal hyperparameter $\lambda$.}
+    \label{fig:cv}
+\end{figure}
+
+To ensure robustness, we ran the feature selection algorithm and estimated the Cox model with and without dropping the cars having the lowest and highest 5\% of price-to-value ratios. However, the results were almost identical, so the model is robust in this aspect. Figure \ref{fig:coefs} visualises the estimated coefficients for both models. The figure shows no considerable difference between them, as the same terms were selected in the regularized LASSO model, and the confidence intervals of the estimated coefficients in the unregularized models overlap for of all variables. 
+\begin{figure}[ht]
+    \centering
+     \caption{Estimated coefficients of the Cox model and their confidence intervals.}
+    \includegraphics[width=0.63\textwidth]{figures/coef-plot.pdf}
+    \label{fig:coefs}
+\end{figure}
+
+As the variables were standardised in the Cox regression, the price-to-value can be interpreted as the most important predictor to influence selling times due to its largest absolute coefficient, and its sign is in line with our prior expectation: a higher price-to-value ratio is associated with longer selling times if all else is held constant.
+
+To demonstrate the magnitude of the effect, the model's response to changes in the price-to-value ratio is visualised in Figure \ref{figure:plotmo_valueformoney}. The monotone increasing red line implies that selling time is an increasing function of the price-to-value ratio, as expected, and significantly overpriced cars tend to sell very slowly. If the offer price exactly equals the predicted price, the median selling time is 14 days, and it decreases to 13 days if the car is underpriced by 4\%, and increases to 15 days if it is overpriced by 7\%. 
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics{figures/unnamed-chunk-27-1.pdf}
+      \caption{The survival model's response to changes in the price-to-value ratio, assuming all other variables are unchanged. Numeric predictors are fixed at their medians, while categorical and logical variables are fixed at their modes.}
+       \label{figure:plotmo_valueformoney}
+\end{figure}
+
+Some examples of how car characteristics impact selling times, whose interpretation often requires expert knowledge:
+\begin{itemize}
+    \item American models tend to sell much more slowly: their median selling time is 22 days, compared to 11 days for non-American ones, assuming all else is unchanged. The likely reason is that American cars are produced with different standards, and it is harder to find mechanical parts in Hungary. Thus their median selling times are higher, because of the smaller pool of customers. 
+    \item Similarly, exhibited cars tend sell much slower, with a median selling time of 33 days, ceteris paribus.
+    \item Amplifier output correlates with significantly shorter expected selling times, assuming all else is held constant. However, the causal effect of this variable is questionable, as it is likely correlated with other characteristics attractive to young customers (stickers, lighting, etc.).
+    \item Cylinder type 'Other' is also associated with increased selling times, ceteris paribus. But only a few thousand cars have it, most of them made by Subaru (47\%), thus it is reasonable to assume that this variable is selected because it correlates with some unobserved characteristic of these cars. 
+\end{itemize}
+
+In summary, the results of this case study reveal that: (1) eXtreme Gradient Boosting significantly outperforms other machine learning methods in estimating the price-to-value ratio, (2) which is the most important predictor affecting the time to sell, and (3) some other features of cars can be identified to influence selling times, such as whether they were American brands, exhibit cars, or had amplifier outputs. Additionally, the model enables dealers and other market players to estimate how long it will take to sell a given car for a given price.
+
+\textcolor{red}{\section*{Limitations}}
+
+\textcolor{red}{We acknowledge several limitations of the present study. First, following academic and industry practice, we treat delisting as a proxy for completed sales, but it does not necessarily imply that the vehicle was successfully sold. Listings may also be removed because the seller withdrew the vehicle, sold it through another channel, or chose not to continue advertising. Consequently, the observed selling times should be interpreted as the duration until delisting rather than confirmed transaction times. The analysis cannot account for repeated listings of the same vehicle or sales completed after switching to another online platform. Such cases may lead to measurement error in the estimated selling times and introduce additional uncertainty regarding the true duration of the selling process.}
+
+\textcolor{red}{Second, the analysis relies on advertised asking prices rather than realized transaction prices. Asking prices may differ from final sale prices due to negotiations between buyers and sellers, implying that the estimated market values and price-to-value ratios are based on publicly observable offers rather than completed transactions. While asking prices are the most consistently available information in online marketplace data, access to transaction prices would enable a more precise assessment of pricing behaviour and market liquidity.}
+
+\textcolor{red}{Third, the empirical analysis is based on data from the Hungarian used car market and one online marketplace. Although the proposed workflow is designed to be transferable to other online marketplaces for heterogeneous goods, the empirical findings may not generalize directly to markets with different institutional settings, consumer behaviour, platform characteristics, or pricing mechanisms. Applying the workflow to additional product categories, countries, and marketplace platforms would provide further evidence regarding its robustness and external validity.}
+
+ Fourth, the market is not stable over time, and the economic environment may affect price levels. We partially controlled for this by estimating the supervised learning models on rolling time windows as a compromise given the limited data. As our dataset covers only ten months, macroeconomic effects cannot be separated from the one-off impact of the COVID-19 pandemic \citet{mckinsey2023usedcarprices}. 
+
+\section{Conclusion} \label{con}
+
+\textcolor{red}{In this paper, we have demonstrated an integrated empirical workflow for assessing liquidity in online marketplaces of heterogeneous goods. The workflow combines automatic data collection, unsupervised machine learning for dimensionality reduction, supervised machine learning for market value estimation, and random survival forests, Cox proportional hazards models with and without LASSO regularization to analyse how price-to-value ratios and product characteristics influence selling times.}
+
+\textcolor{red}{This integrated workflow combines established approaches to price estimation and survival analysis within a single empirical framework. While prior studies typically examined either price estimation or time-to-sale separately, our approach illustrates how these complementary techniques can be used together to provide a joint view of value formation and market liquidity. Because it relies on data that are commonly available in online marketplaces, the workflow can be adapted to different product categories and platform types.}
+
+From an applied perspective, the framework has several tangible use cases. Sellers can utilize it to optimize pricing strategies by understanding how offer prices affect expected selling times. Platform operators can embed the model into their interfaces to display real-time liquidity indicators, design liquidity-aware recommendation systems, or support dynamic pricing mechanisms. Policymakers and market analysts can employ aggregated outputs—such as median predicted time-to-sale—to monitor market efficiency, detect periods of illiquidity, or quantify short-term impacts of economic disruptions.
+
+Based on our \textcolor{proposed workflow}, it is also possible to aggregate individual predictions to form a market liquidity index—such as the median predicted time-to-sale per month—to track liquidity trends over time and assess how they respond to macroeconomic or platform-specific factors. The approach leverages modern machine learning and survival analysis techniques to provide interpretable, data-driven insights into the functioning of digital marketplaces.
+
+\textcolor{red}{In summary, this paper demonstrates the practical value of integrating machine learning-based valuation with survival analysis for studying liquidity in online marketplaces. It shows how established techniques can be combined into a coherent and transferable empirical workflow. By linking price formation with time-to-sale, the proposed workflow provides a practical foundation for analysing market behaviour and supporting decision-making by sellers, platform designers, and policymakers alike.}
+
+\newpage
+
+\bibliographystyle{apalike3.bst}
+\setlength{\bibsep}{0pt plus 0.3ex}
+\bibliography{bmc_article}     
+
+\newpage
 
 \begin{backmatter}
 
-\section*{Acknowledgements}%% if any
-Text for this section\ldots
+\section*{Statements and declarations}
 
-\section*{Funding}%% if any
-Text for this section\ldots
+\subsection*{Funding}
+ This research was funded by the János Bolyai Research Scholarship of the Hungarian Academy of Sciences, the National Program titled “Ageing: A New Challenge for the Economy and Society” (project code: NP2025-IDGT-3/2025), and the National Research, Development and Innovation Office (NKFIH) under grant number FK-132343.
 
-\section*{Abbreviations}%% if any
-Text for this section\ldots
+\subsection*{Competing interests}
+  The authors declare that they have no competing interests.
 
-\section*{Availability of data and materials}%% if any
-Text for this section\ldots
+\subsection*{Author's contributions}
+    The authors contributed equally to this work.
 
-\section*{Ethics approval and consent to participate}%% if any
-Text for this section\ldots
+\subsection*{Availability of data and materials}
+    The authors are delighted to provide the data and codes used for the analysis upon request.
+\end{backmatter}
 
-\section*{Competing interests}
-The authors declare that they have no competing interests.
+\newpage
 
-\section*{Consent for publication}%% if any
-Text for this section\ldots
+\appendix
 
-\section*{Authors' contributions}
-Text for this section \ldots
+\section{Download dates} \label{calendar}
 
-\section*{Authors' information}%% if any
-Text for this section\ldots
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                  The Bibliography                       %%
-%%                                                         %%
-%%  Bmc_mathpys.bst  will be used to                       %%
-%%  create a .BBL file for submission.                     %%
-%%  After submission of the .TEX file,                     %%
-%%  you will be prompted to submit your .BBL file.         %%
-%%                                                         %%
-%%                                                         %%
-%%  Note that the displayed Bibliography will not          %%
-%%  necessarily be rendered by Latex exactly as specified  %%
-%%  in the online Instructions for Authors.                %%
-%%                                                         %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-% if your bibliography is in bibtex format, use those commands:
-\bibliographystyle{bmc-mathphys} % Style BST file (bmc-mathphys, vancouver, spbasic).
-\bibliography{bmc_article}      % Bibliography file (usually '*.bib' )
-% for author-year bibliography (bmc-mathphys or spbasic)
-% a) write to bib file (bmc-mathphys only)
-% @settings{label, options="nameyear"}
-% b) uncomment next line
-%\nocite{label}
-
-% or include bibliography directly:
-% \begin{thebibliography}
-% \bibitem{b1}
-% \end{thebibliography}
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                               %%
-%% Figures                       %%
-%%                               %%
-%% NB: this is for captions and  %%
-%% Titles. All graphics must be  %%
-%% submitted separately and NOT  %%
-%% included in the Tex document  %%
-%%                               %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-%%
-%% Do not use \listoffigures as most will included as separate files
-
-\section*{Figures}
-  \begin{figure}[h!]
-  \caption{Sample figure title}
+\begin{figure}[ht]
+    \centering
+    \includegraphics{figures/calendaer-1.pdf}
+    \caption{Download dates (highlighted in blue). Starting in mid-August 2021, we were able to run the data download code on a personal server, so the daily download became more regular from then on.}
 \end{figure}
 
-\begin{figure}[h!]
-  \caption{Sample figure title}
-\end{figure}
+\section{Hyperparameter tuning} \label{tuning}
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                               %%
-%% Tables                        %%
-%%                               %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-%% Use of \listoftables is discouraged.
-%%
-\section*{Tables}
-\begin{table}[h!]
-\caption{Sample table title. This is where the description of the table should go}
-  \begin{tabular}{cccc}
-    \hline
-    & B1  &B2   & B3\\ \hline
-    A1 & 0.1 & 0.2 & 0.3\\
-    A2 & ... & ..  & .\\
-    A3 & ..  & .   & .\\ \hline
-  \end{tabular}
+\begin{table}[ht]
+\centering
+\begin{tabular}{c c c c c c c c}
+\hline
+Trees & Min N & Tree Depth & Learn Rate & Loss Reduction & Sample Size & Stop Iter & Average R-Squared\\
+\hline
+1746 & 16 & 6 & 0.0258 & 0 & 0.7102 & 14 & 0.9523\\
+1211 & 4 & 10 & 0.0074 & 0 & 0.315 & 20 & 0.9517\\
+1779 & 23 & 13 & 0.0528 & 0.0099 & 0.6565 & 13 & 0.9506\\
+1593 & 8 & 9 & 0.0082 & 0.0026 & 0.8579 & 12 & 0.9505\\
+869 & 12 & 14 & 0.006 & 0.0003 & 0.4159 & 5 & 0.9504\\
+1040 & 37 & 8 & 0.0113 & 0 & 0.4688 & 17 & 0.95\\
+1634 & 15 & 4 & 0.0823 & 0 & 0.4631 & 5 & 0.9485\\
+653 & 34 & 9 & 0.0185 & 0.0014 & 0.1692 & 14 & 0.9459\\
+595 & 17 & 3 & 0.05 & 0.0001 & 0.8412 & 16 & 0.9454\\
+1272 & 6 & 15 & 0.0098 & 0 & 0.951 & 9 & 0.9448\\
+\hline
+\end{tabular} 
+ \caption{Top 10 hyperparameter combinations for eXtreme Gradient Boosting.}
 \end{table}
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%                               %%
-%% Additional Files              %%
-%%                               %%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{table}[ht]
+\centering
+\begin{tabular}[t]{c c c c}
+\hline
+Hidden Units & Penalty & Epochs & Average R-Squared\\
+\hline
+5 & 0.8302 & 644 & 0.9404\\
+5 & 0.5594 & 680 & 0.9403\\
+4 & 0.3096 & 851 & 0.9401\\
+5 & 0.1741 & 471 & 0.936\\
+4 & 0.0202 & 675 & 0.9359\\
+4 & 0.017 & 721 & 0.9353\\
+5 & 0.379 & 222 & 0.9329\\
+5 & 0 & 592 & 0.9321\\
+6 & 0.001 & 510 & 0.9312\\
+5 & 0 & 405 & 0.9309\\
+\hline
+\end{tabular}
+\caption{Top 10 hyperparameter combinations for single-hidden-layer Neural Networks.}
+\end{table}
 
-\section*{Additional Files}
-  \subsection*{Additional file 1 --- Sample additional file title}
-    Additional file descriptions text (including details of how to
-    view the file, if it is in a non-standard format or the file extension).  This might
-    refer to a multi-page table or a figure.
+\begin{table}[ht]
 
-  \subsection*{Additional file 2 --- Sample additional file title}
-    Additional file descriptions text.
+\centering
+\begin{tabular}[t]{c c c c}
+\hline
+Neighbors & Weight Func & Dist Power & Average R-Squared\\
+\hline
+2 & rank & 0.1465 & 0.8243\\
+13 & gaussian & 0.2589 & 0.8222\\
+9 & rank & 0.3331 & 0.8205\\
+11 & cos & 1.6533 & 0.8194\\
+13 & optimal & 1.4462 & 0.817\\
+11 & optimal & 1.8215 & 0.8164\\
+8 & triangular & 1.865 & 0.8163\\
+12 & cos & 0.8301 & 0.8161\\
+14 & rectangular & 0.1868 & 0.8132\\
+9 & inv & 1.5549 & 0.8132\\
+\hline
+\end{tabular}
+\caption{Top 10 hyperparameter combinations for K-Nearest Neighbors.}
+\end{table}
 
-\end{backmatter}
+\begin{table}[ht]
+
+\centering
+\begin{tabular}[t]{c c c}
+\hline
+Mtry & Min N & Average R-Squared\\
+\hline
+42 & 6 & 0.9404\\
+35 & 3 & 0.9404\\
+52 & 8 & 0.94\\
+75 & 3 & 0.9398\\
+47 & 16 & 0.9397\\
+65 & 14 & 0.9396\\
+28 & 11 & 0.9394\\
+72 & 12 & 0.9393\\
+58 & 19 & 0.9393\\
+41 & 22 & 0.9391\\
+\hline
+\end{tabular}
+\caption{Top 10 hyperparameter combinations for Random Forests.}
+\end{table}
+
+\begin{table}[ht]
+
+\centering
+\begin{tabular}[t]{c c c c}
+\hline
+Cost & Rbf Sigma & Margin & Average R-Squared\\
+\hline
+9.583 & 0.0025 & 0.1218 & 0.9347\\
+13.3887 & 0.0018 & 0.159 & 0.9345\\
+3.8105 & 0.0035 & 0.1333 & 0.9316\\
+1.8583 & 0.0006 & 0.1903 & 0.9152\\
+1.6808 & 0.0088 & 0.1661 & 0.9145\\
+3.2048 & 0.0004 & 0.0201 & 0.9129\\
+16.6023 & 0.0002 & 0.0103 & 0.9121\\
+6.1335 & 0.0094 & 0.1731 & 0.9114\\
+8.9552 & 0.0002 & 0.0002 & 0.9103\\
+5.4173 & 0.0001 & 0.1546 & 0.9063\\
+\hline
+\end{tabular}
+\caption{Top 10 hyperparameter combinations for \textcolor{red}{Gaussian-kernel} Support Vector Machines.}
+\end{table}
+
+\begin{table}[ht]
+
+\centering
+\begin{tabular}[t]{c c c c}
+\hline
+Cost Complexity & Tree Depth & Min N & Average R-Squared\\
+\hline
+0 & 10 & 39 & 0.8958\\
+0 & 8 & 25 & 0.8954\\
+0 & 9 & 34 & 0.8954\\
+0 & 9 & 28 & 0.8952\\
+0 & 8 & 36 & 0.8952\\
+0 & 10 & 25 & 0.8949\\
+0 & 10 & 21 & 0.8945\\
+0.0002 & 9 & 24 & 0.8938\\
+0 & 7 & 21 & 0.8925\\
+0 & 11 & 27 & 0.892\\
+\hline
+\end{tabular}
+\caption{Top 10 hyperparameter combinations for Regression Trees.}
+\end{table}
+
+%\section{R function for calculating partial depedence from Cox model.} \label{codes}
+
+%\begin{lstlisting}[language=R]
+%partial_effect_data <- function(.data, .var, n = 100, integer = TRUE,
+%            cut_quantile = c(.1, .9)) {
+%  partial_values <- pull(total_surv_df, .var)
+%  if (is.numeric(partial_values)) {
+%    partial_quantials <- seq(from = quantile(partial_values, 
+%        cut_quantile[1]), to = quantile(partial_values, cut_quantile[2]), 
+%        length.out = n)
+%    if (integer) {
+%      partial_quantials <- unique(round(partial_quantials))
+%    }
+%  } else {
+%    partial_quantials <- unique(partial_values) %>% 
+%      na.omit()
+%  }
+  
+%  partial_quantials_df <- enframe(partial_quantials, name = NULL) %>% 
+%    set_names(.var)
+  
+%  most_freq <- function(x) {
+%    x %>%
+%      na.omit() %>%
+%      enframe() %>%
+%      count(value, sort = TRUE) %>%
+%      pull(1) %>%
+%      first()
+%  }
+  
+%  .data %>%
+%    select(- .var) %>%
+%    summarise(
+%      across(where(is.numeric), median, na.rm = TRUE),
+%      across(where(~ !is.numeric(.)), most_freq)
+%    ) %>% 
+%    crossing(partial_quantials_df) %>% 
+%    select(names(.data))
+%}
+%\end{lstlisting}
+
+%\begin{lstlisting}[language=R]
+%predict_quantile_prob <- function(.fit, .data, .probs = c(.25, .5, %.75), 
+%                                    .keep_predictor = TRUE) {
+%  probablity_df <- predict(.fit, newdata = .data, response = "lp") %>% 
+%    tibble(lp = .) %>% 
+%    mutate(ci = exp(lp), id = row_number()) %>% 
+%    crossing(basehaz(.fit)) %>% 
+%    mutate(probability = exp(- hazard * ci))
+  
+%  predicted_times_df <- map(.probs, function(x) {
+%    filter(probablity_df, probability <= x) %>% 
+%      distinct(id, .keep_all = TRUE) %>% 
+%      # > First time where the probability of 
+%      # surviving is less than the given prob
+%      select(id, time) %>%
+%      set_names("id", str_c("time_", x))
+%  })  %>%
+%    reduce(full_join, by = "id")  %>%
+%    right_join(
+%      probablity_df %>% 
+%        select(id) %>% 
+%        distinct()
+%    ) %>% 
+%    arrange(id)
+  
+%  if (.keep_predictor) {
+    
+%    predicted_times_df <- bind_cols(
+%      .data %>% 
+%        select_if(~ n_distinct(.) > 1),
+%      predicted_times_df %>% 
+%        select(- id)
+%    )
+%  } 
+%  predicted_times_df
+%}
+
+%\end{lstlisting}
+
+%TODO figure
+
+
 \end{document}
+_

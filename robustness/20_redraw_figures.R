@@ -240,8 +240,22 @@ surv_mat_r2 <- vapply(seq_along(trim_grid), function(j) {
 }, numeric(length(t_grid)))
 median_from_survival <- function(survival_matrix) {
   apply(survival_matrix, 2, function(survival_curve) {
-    crossing <- t_grid[survival_curve <= 0.5]
-    if (length(crossing) == 0) NA_real_ else crossing[1]
+    crossing_idx <- which(survival_curve <= 0.5)[1]
+    if (is.na(crossing_idx)) {
+      return(NA_real_)
+    }
+    if (crossing_idx == 1L) {
+      return(t_grid[[1]])
+    }
+    t_before <- t_grid[[crossing_idx - 1L]]
+    t_after <- t_grid[[crossing_idx]]
+    s_before <- survival_curve[[crossing_idx - 1L]]
+    s_after <- survival_curve[[crossing_idx]]
+    if (s_before == s_after) {
+      return(t_after)
+    }
+    t_before + (0.5 - s_before) * (t_after - t_before) /
+      (s_after - s_before)
   })
 }
 fig7_lines <- bind_rows(
