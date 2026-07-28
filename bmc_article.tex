@@ -255,6 +255,15 @@ To visualise the distribution of the times to sell, we computed the Kaplan-Meier
 
 Following data preparation, we reduced the dimensionality of the numerous qualitative features of used cars by means of MCA. We used the brand and all accessories variables for this purpose.\footnote{The application of MCA was actually indispensable here, as some supervised machine learning methods such as random forecast failed to handle the multitude of dummy variables arising from car brands.} We selected the number of MCA factors by keeping all factors with eigenvalues greater than the average of the eigenvalues. This yielded 236 factors out of more than 600 binary variables, resulting in a significant reduction in computational demand.
 
+\textcolor{red}{To interpret the first retained MCA dimensions, we examined the highest-contributing category labels and aggregated adjacent word pairs in these labels. Figure~\ref{fig:mca_bigram} shows that the first dimension is dominated by modern comfort and driver-assistance equipment, such as automatically dimming mirrors, keyless start, reversing camera, adaptive cruise control, and lane-keeping functions. The second dimension mainly separates cars lacking basic safety and convenience equipment, including airbags, adjustable steering, ABS, central locking, and power steering, and is therefore associated with older or more basic vehicles. The third dimension captures availability and higher-comfort equipment such as navigation, heated seats, tire-pressure monitoring, Bluetooth hands-free systems, and electric tailgate operation. The fourth dimension is concentrated around smartphone integration and premium safety or seating features, while the fifth dimension reflects multimedia and audio-related equipment, including amplifier output, WMA/MP4 playback, camera input, and additional lighting. This diagnostic interpretation confirms that MCA compresses accessory information into economically interpretable vehicle-equipment profiles rather than opaque numerical factors.}
+
+\begin{figure}[p]
+    \centering
+    \fcolorbox{red}{white}{\includegraphics[width=0.86\linewidth]{robustness_data/06_mca_bigram_chart.pdf}}
+    \caption{\textcolor{red}{Diagnostic bigram interpretation of the first five MCA dimensions. Bigrams are derived from the highest-contributing category labels in each dimension and weighted by their contribution percentages.}}
+    \label{fig:mca_bigram}
+\end{figure}
+
 \subsection{Supervised learning} \label{price}
 
 Following dimensionality reduction, we applied supervised learning to \textcolor{red}{predict the observed advertised asking price of each vehicle from its observable characteristics}, using the following techniques:
@@ -352,22 +361,22 @@ Tuning the Cox model with LASSO regularization using the one-standard-error crit
 
 \begin{figure}[H]
     \centering
-    \includegraphics{figures/cvfit-2.png}
-      \caption{$10$-fold cross-validation results for finding the optimal hyperparameter $\lambda$.}
+    \fcolorbox{red}{white}{\includegraphics[width=0.86\linewidth]{robustness_data/fig5_cox_cv_lambda.pdf}}
+      \caption{\textcolor{red}{$10$-fold cross-validation results for finding the optimal Cox LASSO hyperparameter $\lambda$ in the updated robustness output.}}
     \label{fig:cv}
 \end{figure}
 
 To ensure robustness, we ran the feature selection algorithm and estimated the Cox model with and without dropping the cars having the lowest and highest 5\% of price-to-value ratios. However, the results were almost identical, so the model is robust in this aspect. Figure \ref{fig:coefs} visualises the estimated coefficients for both models. The figure shows no considerable difference between them, as the same terms were selected in the regularized LASSO model, and the confidence intervals of the estimated coefficients in the unregularized models overlap for of all variables. 
 \begin{figure}[ht]
     \centering
-     \caption{Estimated coefficients of the Cox model and their confidence intervals.}
-    \includegraphics[width=0.63\textwidth]{figures/coef-plot.pdf}
+     \caption{\textcolor{red}{Estimated coefficients of the right-censored Cox model and the restricted price-to-value-range robustness model, with confidence intervals.}}
+    \fcolorbox{red}{white}{\includegraphics[width=0.82\textwidth]{robustness_data/fig6_cox_coefficients_S1_R1.pdf}}
     \label{fig:coefs}
 \end{figure}
 
 As the variables were standardised in the Cox regression, the price-to-value can be interpreted as the most important predictor to influence selling times due to its largest absolute coefficient, and its sign is in line with our prior expectation: a higher price-to-value ratio is associated with longer selling times if all else is held constant.
 
-\textcolor{red}{Table~\ref{tab:robustness_summary} summarizes the robustness checks around the survival specification. The model labels indicate the main aspect varied in each check: C denotes censoring and delisting assumptions, P price measurement, I imputation, D duration definition, T time controls in the price model, S survival-model and price-variable alternatives, E the ensemble benchmark, and R the restricted price-to-value range. Across these specifications, the hazard ratio for the standardized price-to-value variable remains below one in all Cox models, confirming that higher offer prices relative to predicted market value are consistently associated with a lower selling hazard and therefore longer expected selling times. Proportional-hazards test p-values are not displayed because they are effectively zero for all Cox specifications.}
+\textcolor{red}{Table~\ref{tab:robustness_summary} summarizes the robustness checks around the survival specification. The model labels indicate the main aspect varied in each check: C denotes censoring and delisting assumptions, P price measurement, I imputation, D duration definition, T time controls in the price model, S survival-model and price-variable alternatives, E the ensemble benchmark, and R the restricted price-to-value range. The censoring checks compare the original sold-only construction with right-censoring of listings still active at the observation cutoff and with an additional exclusion of suspected relistings. The price checks re-estimate the Cox model using fixed-price listings, initial prices, average prices, final prices, and duration-weighted prices. The imputation checks compare KNN with median/mode imputation plus missingness indicators and MICE; the time-control checks compare the rolling valuation approach with month and quarter controls in the price model. Finally, the survival-model checks compare Cox models with random survival forests and compare the machine-learning price-to-value ratio with raw offer price. Across these specifications, the hazard ratio for the standardized price-to-value variable remains below one in all Cox models, confirming that higher offer prices relative to predicted market value are consistently associated with a lower selling hazard and therefore longer expected selling times. Proportional-hazards test p-values are not displayed because they are effectively zero for all Cox specifications.}
 
 \begin{table}[p]
 \color{red}
@@ -407,12 +416,14 @@ R2 & random survival forest on the central 90\% of price-to-value ratios & 461,6
 \end{tabular}
 \end{table}
 
-To demonstrate the magnitude of the effect, the model's response to changes in the price-to-value ratio is visualised in Figure \ref{figure:plotmo_valueformoney}. The monotone increasing red line implies that selling time is an increasing function of the price-to-value ratio, as expected, and significantly overpriced cars tend to sell very slowly. If the offer price exactly equals the predicted price, the median selling time is 14 days, and it decreases to 13 days if the car is underpriced by 4\%, and increases to 15 days if it is overpriced by 7\%. 
+\textcolor{red}{The robustness results lead to the same substantive conclusion as the baseline model. The estimated price-to-value effect is strongest when price-changing listings are included using initial or average prices, remains clearly negative under right censoring and alternative imputation, and is still below one when the analysis is restricted to the central 90\% of price-to-value ratios. Random survival forests improve concordance relative to the Cox models, which suggests some benefit from relaxing linearity and proportional-hazards restrictions, but they preserve the same qualitative ranking: specifications using the price-to-value ratio outperform corresponding specifications using raw offer price alone. The proportional-hazards diagnostics reject the global assumption and the price-to-value-specific assumption in the very large sample; however, the time-interaction robustness check keeps the sign and order of magnitude of the price-to-value effect unchanged. We therefore treat the Cox model as the main interpretable specification and use the random survival forest and interaction checks as robustness evidence rather than as replacements for the main analysis.}
+
+\textcolor{red}{To demonstrate the magnitude of the effect under the updated robustness specification, Figure~\ref{figure:plotmo_valueformoney} compares the predicted median selling time over the central 90\% of the price-to-value distribution. The Cox curve changes gradually across this empirically common range, while the random survival forest permits a stronger nonlinear increase among more overpriced cars. Both curves support the same interpretation: listings offered above their predicted market value tend to remain on the market longer.}
 
 \begin{figure}[ht]
     \centering
-    \includegraphics{figures/unnamed-chunk-27-1.pdf}
-      \caption{The survival model's response to changes in the price-to-value ratio, assuming all other variables are unchanged. Numeric predictors are fixed at their medians, while categorical and logical variables are fixed at their modes.}
+    \fcolorbox{red}{white}{\includegraphics[width=0.86\linewidth]{robustness_data/fig7_median_comparison_trimmed.pdf}}
+      \caption{\textcolor{red}{Updated robustness figure for the survival model's response to changes in the price-to-value ratio. The displayed range is restricted to the 5th--95th percentile interval of the right-censored price-to-value distribution.}}
        \label{figure:plotmo_valueformoney}
 \end{figure}
 
