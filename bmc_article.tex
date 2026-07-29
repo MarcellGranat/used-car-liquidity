@@ -142,7 +142,7 @@ We shall focus on two research questions: (Q1) \textbf{the relationship between 
 \begin{figure}[H]
     \centering
     \makebox[\linewidth][c]{%
-        \includegraphics[width=\textwidth]{figures/mainsteps_updated.png}
+        \includegraphics[width=\textwidth]{mainsteps.png}
     }
     \caption{Overview of the study design}
     \label{fig:mainsteps}
@@ -168,7 +168,7 @@ An important technical detail for the analysis is that three types of data are l
 \begin{figure}[ht]
     \centering
     \makebox[\linewidth][c]{%
-        \includegraphics[width=1.3\textwidth]{figures/carvisdat.png}}  
+        \includegraphics[width=1.3\textwidth]{figures/cars_visdat-1.png}}  
     \caption{Missingness among the general characteristics of cars.}
     \label{fig:visdat}
     \vspace{1ex} % Adjust space between caption and note if needed
@@ -246,7 +246,7 @@ To visualise the distribution of the times to sell, we computed the Kaplan-Meier
 
 \begin{figure}[ht]
     \centering
-    \includegraphics{figures/km_quarterly-1.png}
+    \includegraphics{figures/surv_curve-1.pdf}
       \caption{Kaplan-Meier estimate of the survival function.}
     \label{fig:kaplan}
 \end{figure}
@@ -324,7 +324,7 @@ The main results of the models used to estimate the price-to-value ratios $r_i$ 
 
 \begin{figure}[H]
     \centering
-    \includegraphics{figures/validation.pdf}
+    \includegraphics{figures/tune_result-1.pdf}
     \caption{Comparing the estimation accuracy of the investigated models.}
     \label{fig:tune_results}
 \end{figure}
@@ -455,15 +455,15 @@ In summary, the results of this case study reveal that: (1) eXtreme Gradient Boo
 
 From an applied perspective, the framework has several tangible use cases. Sellers can utilize it to optimize pricing strategies by understanding how offer prices affect expected selling times. Platform operators can embed the model into their interfaces to display real-time liquidity indicators, design liquidity-aware recommendation systems, or support dynamic pricing mechanisms. Policymakers and market analysts can employ aggregated outputs—such as median predicted time-to-sale—to monitor market efficiency, detect periods of illiquidity, or quantify short-term impacts of economic disruptions.
 
-Based on our \textcolor{proposed workflow}, it is also possible to aggregate individual predictions to form a market liquidity index—such as the median predicted time-to-sale per month—to track liquidity trends over time and assess how they respond to macroeconomic or platform-specific factors. The approach leverages modern machine learning and survival analysis techniques to provide interpretable, data-driven insights into the functioning of digital marketplaces.
+Based on our \textcolor{red}{proposed workflow}, it is also possible to aggregate individual predictions to form a market liquidity index—such as the median predicted time-to-sale per month—to track liquidity trends over time and assess how they respond to macroeconomic or platform-specific factors. The approach leverages modern machine learning and survival analysis techniques to provide interpretable, data-driven insights into the functioning of digital marketplaces.
 
 \textcolor{red}{In summary, this paper demonstrates the practical value of integrating machine learning-based valuation with survival analysis for studying liquidity in online marketplaces. It shows how established techniques can be combined into a coherent and transferable empirical workflow. By linking price formation with time-to-sale, the proposed workflow provides a practical foundation for analysing market behaviour and supporting decision-making by sellers, platform designers, and policymakers alike.}
 
 \newpage
 
-\bibliographystyle{apalike3.bst}
+\bibliographystyle{spbasic}
 \setlength{\bibsep}{0pt plus 0.3ex}
-\bibliography{bmc_article}     
+\bibliography{reference}     
 
 \newpage
 
@@ -492,7 +492,7 @@ Based on our \textcolor{proposed workflow}, it is also possible to aggregate ind
 
 \begin{figure}[ht]
     \centering
-    \includegraphics{figures/calendaer-1.pdf}
+    \includegraphics{figures/calendar-1.pdf}
     \caption{Download dates (highlighted in blue). Starting in mid-August 2021, we were able to run the data download code on a personal server, so the daily download became more regular from then on.}
 \end{figure}
 
