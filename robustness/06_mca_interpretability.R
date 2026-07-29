@@ -1,7 +1,50 @@
 library(tidyverse)
+library(ggrepel)
 
 N_DIMS <- 5
 N_TOP <- 10
+N_BIPLOT_DIM1 <- 6
+N_BIPLOT_DIM2 <- 10
+BIPLOT_POINT_SIZE <- 1.4
+BIPLOT_RED <- "#c72534"
+
+ACCESSORY_LABELS <- c(
+  abs_blokkolasgatlo = "ABS",
+  allithato_kormany = "adjustable steering wheel",
+  automatikusan_sotetedo_belso_tukor = "automatically dimming interior mirror",
+  automatikusan_sotetedo_kulso_tukor = "automatically dimming exterior mirror",
+  centralzar = "central locking",
+  elektromos_ablak_elol = "front electric windows",
+  elektromosan_behajthato_kulso_tukrok = "folding exterior mirrors",
+  elso_hatso_parkoloradar = "front and rear parking radar",
+  kanyarkoveto_fenyszoro = "cornering headlights",
+  kulcsnelkuli_inditas = "keyless start",
+  oldallegzsak = "side airbag",
+  rendszeresen_karbantartott = "regularly maintained",
+  savtarto_rendszer = "lane keeping system",
+  szervokormany = "power steering",
+  tabla_felismero_funkcio = "traffic sign recognition",
+  tavolsagtarto_tempomat = "adaptive cruise control",
+  tolatokamera = "reversing camera",
+  ulesmagassag_allitas = "seat height adjustment",
+  utasoldali_legzsak = "passenger airbag",
+  vezetooldali_legzsak = "driver airbag"
+)
+
+format_axis <- function(x) {
+  if_else(abs(x) < .Machine$double.eps, "0", scales::label_scientific()(x))
+}
+
+format_category_label <- function(variable, level) {
+  variable_label <- recode(variable, !!!ACCESSORY_LABELS, .default = str_replace_all(variable, "_", " "))
+  level_label <- case_when(
+    level == "TRUE" ~ "present",
+    level == "FALSE" ~ "absent",
+    TRUE ~ level
+  )
+
+  str_glue("{variable_label} ({level_label})")
+}
 
 load("data/mca.RData") # fit_mca, mca_factor_df
 load("data/cars_data.RData") # cars_data, accessories_df
@@ -103,3 +146,66 @@ write_lines(
   ),
   "robustness_data/06_mca_note.txt"
 )
+
+biplot_categories <- bind_rows(
+  contribution_long_df %>%
+    filter(dimension == 1) %>%
+    slice_max(contribution_pct, n = N_BIPLOT_DIM1),
+  contribution_long_df %>%
+    filter(dimension == 2) %>%
+    slice_max(contribution_pct, n = N_BIPLOT_DIM2)
+) %>%
+  distinct(category)
+
+biplot_df <- as_tibble(cs[, 1:2], rownames = "category") %>%
+  rename(dim1 = `1`, dim2 = `2`) %>%
+  inner_join(biplot_categories, by = "category") %>%
+  left_join(select(mass_df, category, variable, level), by = "category") %>%
+  mutate(label = format_category_label(variable, level))
+
+x_limit <- max(abs(biplot_df$dim1)) * 1.18
+y_limit <- max(biplot_df$dim2) * 1.18
+dim1_pct <- eigen_df %>% filter(dimension == 1) %>% pull(pct_of_retained_variance) %>% round(1)
+dim2_pct <- eigen_df %>% filter(dimension == 2) %>% pull(pct_of_retained_variance) %>% round(1)
+
+mca_biplot <- ggplot(biplot_df, aes(x = dim1, y = dim2)) +
+  geom_hline(yintercept = 0, colour = "grey55", linewidth = 0.35) +
+  geom_vline(xintercept = 0, colour = "grey55", linewidth = 0.35) +
+  geom_point(colour = BIPLOT_RED, fill = BIPLOT_RED, size = BIPLOT_POINT_SIZE, alpha = 0.9) +
+  geom_label_repel(
+    aes(label = label),
+    colour = BIPLOT_RED,
+    fill = "white",
+    label.size = 0.18,
+    size = 3.2,
+    min.segment.length = 0,
+    box.padding = 0.18,
+    point.padding = 0.08,
+    segment.colour = BIPLOT_RED,
+    seed = 20260729
+  ) +
+  scale_x_continuous(
+    limits = c(-x_limit, x_limit),
+    labels = format_axis
+  ) +
+  scale_y_continuous(
+    limits = c(0, y_limit),
+    labels = format_axis
+  ) +
+  labs(
+    title = "MCA biplot for vehicle accessory categories",
+    subtitle = "Top contributing category levels for dimensions 1 and 2",
+    x = str_glue("Dimension 1 ({dim1_pct}% of MCA inertia)"),
+    y = str_glue("Dimension 2 ({dim2_pct}% of MCA inertia)")
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold", size = 15),
+    plot.subtitle = element_text(size = 11),
+    axis.title = element_text(face = "bold"),
+    panel.grid.minor = element_blank(),
+    plot.margin = margin(8, 18, 8, 8)
+  )
+
+ggsave("robustness_data/06_mca_biplot.pdf", mca_biplot, width = 8.2, height = 5.6)
+ggsave("robustness_data/06_mca_biplot.png", mca_biplot, width = 8.2, height = 5.6, dpi = 300)
