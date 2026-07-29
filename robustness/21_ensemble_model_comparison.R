@@ -5,6 +5,7 @@ INPUT_FILE <- "data/base_predict_folds2.RData"
 OUTPUT_CSV <- "robustness_data/21_ensemble_model_comparison.csv"
 OUTPUT_PDF <- "robustness_data/21_ensemble_model_comparison.pdf"
 OUTPUT_PNG <- "robustness_data/21_ensemble_model_comparison.png"
+VALIDATION_SHORTCUT_CSV <- "robustness_data/22_validation_ensemble_metrics.csv"
 MODEL_COLS <- c("boost_tree", "lm", "mlp", "nearest_neighbor", "rand_forest", "svm", "tree")
 TUNE_FILES <- str_c("data/", MODEL_COLS, "_tune.RData")
 
@@ -72,8 +73,13 @@ calc_validation_tune_metrics <- function(tune_file) {
 print_stage("Stage 1/5: loading saved fold predictions", "about 1-3 min")
 load(INPUT_FILE) # base_predict_folds2_df
 
-print_stage("Stage 2/5: reading validation R-squared values from tuning summaries", "about 1-2 min")
-validation_metrics_df <- map_dfr(TUNE_FILES, calc_validation_tune_metrics)
+print_stage("Stage 2/5: reading validation R-squared values", "about 1-2 min")
+validation_metrics_df <- if (file.exists(VALIDATION_SHORTCUT_CSV)) {
+  read_csv(VALIDATION_SHORTCUT_CSV, show_col_types = FALSE) %>%
+    mutate(set = "Validation")
+} else {
+  map_dfr(TUNE_FILES, calc_validation_tune_metrics)
+}
 
 print_stage("Stage 3/5: computing testing fold R-squared values, including ensemble", "about 1-2 min")
 testing_metrics_df <- calc_testing_fold_metrics(base_predict_folds2_df)
