@@ -364,14 +364,14 @@ writeLines(tex, "robustness_data/summary_table.tex")
 cat("Saved: robustness_data/summary_table.tex\n")
 
 # ---------------------------------------------------------------------------
-# 8. Export article-ready split LaTeX tables
+# 8. Export article-ready split LaTeX table with two panels
 # ---------------------------------------------------------------------------
 article_rows <- wide_table %>%
   filter(!Aspect %in% c("PH p (price_diff)", "PH p (global)"))
 
-article_splits <- list(
-  list(ids = models$id[1:10], suffix = "A", label = "\\label{tab:robustness_summary}"),
-  list(ids = models$id[11:nrow(models)], suffix = "B", label = "")
+article_panels <- list(
+  list(ids = models$id[1:10], suffix = "A"),
+  list(ids = models$id[11:nrow(models)], suffix = "B")
 )
 
 tex_cell <- function(x) {
@@ -380,8 +380,8 @@ tex_cell <- function(x) {
   x_chr
 }
 
-build_article_table <- function(split) {
-  ids <- split$ids
+build_article_panel <- function(panel) {
+  ids <- panel$ids
   split_models <- models %>% filter(id %in% ids)
   split_rows <- article_rows %>%
     select(Aspect, all_of(ids)) %>%
@@ -391,14 +391,7 @@ build_article_table <- function(split) {
     paste(unlist(split_rows[i, ]), collapse = " & ")
   })
   c(
-    "\\begin{sidewaystable}[p]",
-    "\\color{red}",
-    sprintf("\\caption{Robustness checks for the price-to-value effect in survival models, Panel %s. HR denotes the hazard ratio for the standardized price-to-value variable; values below one imply longer expected selling times at higher price-to-value ratios.}", split$suffix),
-    split$label,
-    "\\centering",
-    "\\tiny",
-    "\\renewcommand{\\arraystretch}{0.88}",
-    "\\setlength{\\tabcolsep}{3.0pt}",
+    sprintf("\\textbf{Panel %s}\\\\[-0.2em]", panel$suffix),
     sprintf("\\begin{tabular}{%s}", col_spec),
     "\\hline",
     sprintf("Aspect & %s \\\\", paste(split_models$id, collapse = " & ")),
@@ -406,14 +399,27 @@ build_article_table <- function(split) {
     paste(body, collapse = " \\\\\n"),
     " \\\\",
     "\\hline",
-    "\\end{tabular}",
-    "\\end{sidewaystable}"
+    "\\end{tabular}"
   )
 }
 
-article_tex <- article_splits %>%
-  map(build_article_table) %>%
-  flatten_chr()
+article_panel_tex <- article_panels %>%
+  map(build_article_panel)
+
+article_tex <- c(
+  "\\begin{sidewaystable}[p]",
+  "\\color{red}",
+  "\\caption{Robustness checks for the price-to-value effect in survival models. HR denotes the hazard ratio for the standardized price-to-value variable; values below one imply longer expected selling times at higher price-to-value ratios.}",
+  "\\label{tab:robustness_summary}",
+  "\\centering",
+  "\\tiny",
+  "\\renewcommand{\\arraystretch}{0.78}",
+  "\\setlength{\\tabcolsep}{2.6pt}",
+  article_panel_tex[[1]],
+  "\\vspace{0.45em}",
+  article_panel_tex[[2]],
+  "\\end{sidewaystable}"
+)
 
 writeLines(article_tex, "robustness_data/summary_table_article.tex")
 cat("Saved: robustness_data/summary_table_article.tex\n")
