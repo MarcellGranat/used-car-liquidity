@@ -12,6 +12,7 @@ library(tidyverse)
 # Run from project root. Outputs:
 #   robustness_data/summary_table.csv   (wide, one col per model variant)
 #   robustness_data/summary_table.tex   (LaTeX tabular, landscape)
+#   robustness_data/summary_table_article.tex (two article-ready split tables)
 
 # ---------------------------------------------------------------------------
 # 1. Read result CSVs
@@ -45,36 +46,36 @@ baseline_tuning_rsq <- 0.95234754
 #    Aspect columns = character; metric columns = numeric
 # ---------------------------------------------------------------------------
 models <- tribble(
-  ~group,              ~id,  ~censoring,                 ~selling_time,     ~offer_price,       ~imputation,              ~time_ctrl,           ~price_var,          ~surv_model,
-  "Baseline",          "Baseline", "right-censored",     "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
+  ~group,              ~id,  ~censoring,                 ~selling_time,     ~offer_price,       ~imputation,              ~time_ctrl,           ~price_model, ~price_var,              ~surv_model,
+  "Baseline",          "Baseline", "right-censored",     "end-start",       "last",             "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
   # Censoring checks (01/02)
-  "Censoring",         "C1", "sold only",                "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
-  "Censoring",         "C3", "censored, excl. reposts",  "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
+  "Censoring",         "C1", "sold only",                "end-start",       "last",             "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
+  "Censoring",         "C3", "censored, excl. reposts",  "end-start",       "last",             "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
   # Price measurement checks (03)
-  "Price used",        "P1", "sold only (fixed price)",  "end−start",       "last (fixed)",     "KNN",                    "rolling",            "price_diff",        "Cox",
-  "Price used",        "P2", "censored",                 "end−start",       "initial",          "KNN",                    "rolling",            "price_diff",        "Cox",
-  "Price used",        "P3", "censored",                 "end−start",       "average",          "KNN",                    "rolling",            "price_diff",        "Cox",
-  "Price used",        "P4", "censored",                 "end−start",       "final",            "KNN",                    "rolling",            "price_diff",        "Cox",
+  "Price used",        "P1", "sold only (fixed price)",  "end-start",       "last (fixed)",     "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
+  "Price used",        "P2", "censored",                 "end-start",       "initial",          "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
+  "Price used",        "P3", "censored",                 "end-start",       "average",          "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
+  "Price used",        "P4", "censored",                 "end-start",       "final",            "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
   # Imputation checks: Baseline already covers KNN with the right-censored setup.
-  "Imputation",        "I2", "right-censored",           "end−start",       "last",             "median/mode + miss.",     "rolling",            "price_diff",        "Cox",
-  "Imputation",        "I3", "right-censored",           "end−start",       "last",             "MICE (m=5)",             "rolling",            "price_diff",        "Cox",
+  "Imputation",        "I2", "right-censored",           "end-start",       "last",             "median/mode + miss.",     "rolling",            "XGBoost",    "price-to-value",        "Cox",
+  "Imputation",        "I3", "right-censored",           "end-start",       "last",             "MICE (m=5)",             "rolling",            "XGBoost",    "price-to-value",        "Cox",
   # Duration definition (script 12, right-censored); D1 dropped (identical to Baseline)
-  "Duration",          "D2", "right-censored",           "days on site",    "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
+  "Duration",          "D2", "right-censored",           "days on site",    "last",             "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
   # Time control in ML (13)
-  "Time ctrl (ML)",   "T2",  "right-censored",            "end−start",       "last",             "KNN",                    "quarter dummy",      "price_diff",        "Cox",
-  "Time ctrl (ML)",   "T3",  "right-censored",            "end−start",       "last",             "KNN",                    "month dummy",        "price_diff",        "Cox",
+  "Time ctrl (ML)",   "T2",  "right-censored",            "end-start",       "last",             "kNN",                    "quarter dummy",      "XGBoost",    "price-to-value",        "Cox",
+  "Time ctrl (ML)",   "T3",  "right-censored",            "end-start",       "last",             "kNN",                    "month dummy",        "XGBoost",    "price-to-value",        "Cox",
   # Price variable & survival model type (script 15, right-censored); Baseline already covers Cox with price_diff.
-  "Survival model",   "S2",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "Cox",
-  "Survival model",   "S3",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "RSF",
-  "Survival model",   "S4",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "RSF",
+  "Survival model",   "S2",  "right-censored",           "end-start",       "last",             "kNN",                    "rolling",            "-",          "offer price",           "Cox",
+  "Survival model",   "S3",  "right-censored",           "end-start",       "last",             "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "RSF",
+  "Survival model",   "S4",  "right-censored",           "end-start",       "last",             "kNN",                    "rolling",            "-",          "offer price",           "RSF",
   # Duration-weighted average price (script 18)
-  "Price used",       "P5",  "right-censored",           "end−start",       "duration-wtd avg", "KNN",                    "rolling",            "price_diff",        "Cox",
-  "Price used",       "P6",  "sold only",                "end−start",       "duration-wtd avg", "KNN",                    "rolling",            "price_diff",        "Cox",
+  "Price used",       "P5",  "right-censored",           "end-start",       "duration-wtd avg", "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
+  "Price used",       "P6",  "sold only",                "end-start",       "duration-wtd avg", "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
   # Ensemble ML (script 17, right-censored)
-  "Ensemble ML",      "E1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling (ens.)",     "price_diff",        "Cox",
+  "Ensemble ML",      "E1",  "right-censored",           "end-start",       "last",             "kNN",                    "rolling",            "ensemble",   "price-to-value",        "Cox",
   # Price-range restriction: 90–110% only (script 19)
-  "Price range",      "R1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff (5–95%)",  "Cox",
-  "Price range",      "R2",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff (5–95%)",  "RSF"
+  "Price range",      "R1",  "right-censored",           "end-start",       "last",             "kNN",                    "rolling",            "XGBoost",    "price-to-value (5-95%)",  "Cox",
+  "Price range",      "R2",  "right-censored",           "end-start",       "last",             "kNN",                    "rolling",            "XGBoost",    "price-to-value (5-95%)",  "RSF"
 )
 
 # ---------------------------------------------------------------------------
@@ -246,15 +247,15 @@ models <- models %>% mutate(
 # ---------------------------------------------------------------------------
 # 4. Build the wide table
 # ---------------------------------------------------------------------------
-fmt <- function(x, d = 3) ifelse(is.na(x), "—", formatC(round(x, d), digits = d, format = "f"))
+fmt <- function(x, d = 3) ifelse(is.na(x), "--", formatC(round(x, d), digits = d, format = "f"))
 
 fmt_n <- function(x) ifelse(is.na(x), "—", formatC(as.integer(x), big.mark = ",", format = "d"))
 
 aspect_labels <- c(
   "Censoring", "Selling time", "Offer price", "Imputation",
-  "Time ctrl (ML)", "Price variable", "Survival model",
-  "ML obs", "Cox obs", "Events",
-  "ML R²", "HR", "Concordance",
+  "Time ctrl (ML)", "Price model", "Price variable", "Survival model",
+  "ML obs", "$N$", "Events",
+  "ML $R^2$", "HR", "Concordance",
   "PH p (price_diff)", "PH p (global)"
 )
 
@@ -268,12 +269,13 @@ wide_table <- bind_rows(
   make_row("Offer price",    models$offer_price),
   make_row("Imputation",     models$imputation),
   make_row("Time ctrl (ML)", models$time_ctrl),
+  make_row("Price model",    models$price_model),
   make_row("Price variable", models$price_var),
   make_row("Survival model", models$surv_model),
   make_row("ML obs",         fmt_n(models$ml_n)),
-  make_row("Cox obs",        fmt_n(models$cox_n)),
+  make_row("$N$",            fmt_n(models$cox_n)),
   make_row("Events",         fmt_n(models$cox_events)),
-  make_row("ML R²",               fmt(models$ml_rsq)),
+  make_row("ML $R^2$",            fmt(models$ml_rsq)),
   make_row("HR",                  fmt(models$hr)),
   make_row("Concordance",         fmt(models$concordance)),
   make_row("PH p (price_diff)",   fmt(models$ph_pval,  d = 4)),
@@ -323,7 +325,7 @@ group_header_tex <- group_col_ranges %>%
 id_header_tex  <- paste(models$id,    collapse = " & ")
 col_spec       <- paste0("l", paste(rep("c", n_models), collapse = ""))
 
-sep_row_idx <- which(wide_table$Aspect == "ML R²") - 1L
+sep_row_idx <- which(wide_table$Aspect == "ML $R^2$") - 1L
 
 body_rows <- seq_len(nrow(wide_table)) %>% map_chr(function(i) {
   row_vals <- unlist(wide_table[i, ])
@@ -360,5 +362,60 @@ tex <- c(
 
 writeLines(tex, "robustness_data/summary_table.tex")
 cat("Saved: robustness_data/summary_table.tex\n")
+
+# ---------------------------------------------------------------------------
+# 8. Export article-ready split LaTeX tables
+# ---------------------------------------------------------------------------
+article_rows <- wide_table %>%
+  filter(!Aspect %in% c("PH p (price_diff)", "PH p (global)"))
+
+article_splits <- list(
+  list(ids = models$id[1:10], suffix = "I", label = "\\label{tab:robustness_summary}"),
+  list(ids = models$id[11:nrow(models)], suffix = "II", label = "")
+)
+
+tex_cell <- function(x) {
+  x_chr <- as.character(x)
+  x_chr <- str_replace_all(x_chr, fixed("%"), "\\\\%")
+  x_chr
+}
+
+build_article_table <- function(split) {
+  ids <- split$ids
+  split_models <- models %>% filter(id %in% ids)
+  split_rows <- article_rows %>%
+    select(Aspect, all_of(ids)) %>%
+    mutate(across(everything(), tex_cell))
+  col_spec <- paste0("p{2.0cm}", paste(rep("p{1.48cm}", length(ids)), collapse = ""))
+  body <- seq_len(nrow(split_rows)) %>% map_chr(function(i) {
+    paste(unlist(split_rows[i, ]), collapse = " & ")
+  })
+  c(
+    "\\begin{sidewaystable}[p]",
+    "\\color{red}",
+    sprintf("\\caption{Robustness checks for the price-to-value effect in survival models, part %s. HR denotes the hazard ratio for the standardized price-to-value variable; values below one imply longer expected selling times at higher price-to-value ratios.}", split$suffix),
+    split$label,
+    "\\centering",
+    "\\tiny",
+    "\\renewcommand{\\arraystretch}{0.88}",
+    "\\setlength{\\tabcolsep}{3.0pt}",
+    sprintf("\\begin{tabular}{%s}", col_spec),
+    "\\hline",
+    sprintf("Aspect & %s \\\\", paste(split_models$id, collapse = " & ")),
+    "\\hline",
+    paste(body, collapse = " \\\\\n"),
+    " \\\\",
+    "\\hline",
+    "\\end{tabular}",
+    "\\end{sidewaystable}"
+  )
+}
+
+article_tex <- article_splits %>%
+  map(build_article_table) %>%
+  flatten_chr()
+
+writeLines(article_tex, "robustness_data/summary_table_article.tex")
+cat("Saved: robustness_data/summary_table_article.tex\n")
 
 message("Done ", Sys.time())
