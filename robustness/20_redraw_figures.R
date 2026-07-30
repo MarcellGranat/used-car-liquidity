@@ -17,7 +17,7 @@ translate_term <- function(term) {
   raw <- stringr::str_remove(as.character(term), "TRUE$")
   keyed <- NiceName(raw, .rmTRUE = FALSE, as_sentence = FALSE)
   label <- stringr::str_to_sentence(dplyr::case_when(
-    raw == "price_diff" ~ "price-to-value",
+    raw == "price_diff" ~ "Price-to-value",
     raw == "vonohorog" ~ "tow hitch",
     raw == "utasoldali_legzsak" ~ "passenger airbag",
     raw == "tolatoradar" ~ "rear parking radar",
@@ -36,7 +36,7 @@ translate_term <- function(term) {
     TRUE ~ keyed
   ))
   label <- stringr::str_replace_all(label, regex("\\bhungary\\b", ignore_case = TRUE), "Hungary")
-  if_else(raw == "price_diff", "price-to-value", label)
+  if_else(raw == "price_diff", "Price-to-value", label)
 }
 
 # Redraw the manuscript figures using the C2 right-censored baseline.
