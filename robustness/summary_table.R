@@ -397,7 +397,7 @@ build_article_panel <- function(panel) {
   n_cols <- length(ids) + 1L
   c(
     sprintf("\\begin{tabular}{%s}", col_spec),
-    sprintf("\\multicolumn{%d}{l}{\\textbf{Panel %s}}\\\\[-0.2em]", n_cols, panel$suffix),
+    sprintf("\\multicolumn{%d}{l}{\\textbf{Panel %s}}\\\\[0.08em]", n_cols, panel$suffix),
     "\\hline",
     sprintf("Aspect & %s \\\\", paste(split_models$id, collapse = " & ")),
     "\\hline",
