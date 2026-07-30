@@ -42,7 +42,7 @@ translate_term <- function(term) {
 # Redraw the manuscript figures using the C2 right-censored baseline.
 #
 # Figure 5: Cox C-index/lambda tuning for S1.
-# Figure 6: Cox coefficients for S1 and R1.
+# Figure 6: Cox coefficients for the baseline and R1.
 # Figure 7: R1/R2 price experiments over the same 200 observed vehicles,
 # restricted to the 5th--95th percentile interval.
 #
@@ -102,7 +102,7 @@ fit_standardised_cox <- function(.data, terms) {
   coxph(Surv(duration, sold) ~ ., data = design)
 }
 
-message("Fitting S1 and R1 Cox models ", Sys.time())
+message("Fitting baseline and R1 Cox models ", Sys.time())
 cv_s1 <- fit_cox_cv(baseline_df)
 cv_r1 <- fit_cox_cv(range_df)
 terms_s1 <- cv_s1$terms
@@ -130,7 +130,7 @@ p5 <- ggplot(cv_plot_df, aes(x = lambda, y = c_index)) +
 ggsave("robustness_data/fig5_cox_cv_lambda.pdf", p5, width = 7, height = 5)
 ggsave("robustness_data/fig5_cox_cv_lambda.png", p5, width = 7, height = 5, dpi = 300)
 
-# ── Figure 6: coefficient comparison S1 vs R1 ────────────────────────────────
+# ── Figure 6: coefficient comparison Baseline vs R1 ──────────────────────────
 coef_s1 <- broom::tidy(cox_s1, conf.int = TRUE) %>% mutate(model = "S1")
 coef_r1 <- broom::tidy(cox_r1, conf.int = TRUE) %>% mutate(model = "R1")
 coef_plot_df <- bind_rows(coef_s1, coef_r1) %>%
@@ -140,14 +140,14 @@ coef_plot_df <- bind_rows(coef_s1, coef_r1) %>%
          # Factor dummy labels in the original data end in _TRUE. The TRUE
          # suffix is an encoding artifact, not part of the variable name.
          term = translate_term(term),
-         model = recode(model, S1 = "Cox (S1)", R1 = "Cox / Inter-ventile (R1)"))
+         model = recode(model, S1 = "Baseline", R1 = "R1"))
 
 p6 <- ggplot(coef_plot_df, aes(y = term, color = model)) +
   geom_vline(xintercept = 0, color = "grey60") +
   geom_point(aes(x = estimate), position = position_dodge(width = 0.5), alpha = 0.8) +
   geom_errorbar(aes(xmin = conf.low, xmax = conf.high),
                 position = position_dodge(width = 0.5), alpha = 0.8) +
-  scale_color_manual(values = c("Cox (S1)" = "#D62728", "Cox / Inter-ventile (R1)" = "#1F77B4")) +
+  scale_color_manual(values = c("Baseline" = "#D62728", "R1" = "#1F77B4")) +
   labs(x = "Estimated coefficient", y = "Term", color = "Model") +
   theme_bw() +
   theme(legend.position = "bottom", axis.text.y = element_text(size = 7),
@@ -332,7 +332,7 @@ write_lines(c(
   "Figure redraw note",
   sprintf("All displayed curves are restricted to the C2 price_diff 5th--95th interval: %.6f--%.6f.", q05, q95),
   "Figure 5 shows the S1 Cox C-index/lambda cross-validation curve.",
-  "Figure 6 compares S1 and R1 Cox coefficients; TRUE suffixes are removed from term labels.",
+  "Figure 6 compares baseline and R1 Cox coefficients; TRUE suffixes are removed from term labels.",
   "Figure 7 includes only R1 and R2 model lines; sale-probability percentages are labelled inside the shaded regions.",
   sprintf("The displayed range edges are the 5th and 95th percentiles: %.3f and %.3f.", q05, q95)
 ), "robustness_data/20_redraw_figures_note.txt")
