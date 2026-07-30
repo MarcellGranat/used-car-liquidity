@@ -254,7 +254,7 @@ fmt_n <- function(x) ifelse(is.na(x), "—", formatC(as.integer(x), big.mark = "
 aspect_labels <- c(
   "Censoring", "Selling time", "Offer price", "Imputation",
   "Time control", "Price model", "Price variable", "Survival model",
-  "price-to-value est. obs.", "$N$", "Events",
+  "price-to-value $N$", "$N$", "Events",
   "price-to-value $R^2$", "HR", "Concordance",
   "PH p (price_diff)", "PH p (global)"
 )
@@ -272,7 +272,7 @@ wide_table <- bind_rows(
   make_row("Price model",    models$price_model),
   make_row("Price variable", models$price_var),
   make_row("Survival model", models$surv_model),
-  make_row("price-to-value est. obs.", fmt_n(models$ml_n)),
+  make_row("price-to-value $N$", fmt_n(models$ml_n)),
   make_row("$N$",            fmt_n(models$cox_n)),
   make_row("Events",         fmt_n(models$cox_events)),
   make_row("price-to-value $R^2$",    fmt(models$ml_rsq)),
@@ -327,7 +327,7 @@ group_header_tex <- group_col_ranges %>%
 id_header_tex  <- paste(models$id,    collapse = " & ")
 col_spec       <- paste0("l", paste(rep("c", n_models), collapse = ""))
 
-sep_row_idx <- which(wide_table$Aspect == "price-to-value est. obs.") - 1L
+sep_row_idx <- which(wide_table$Aspect == "price-to-value $N$") - 1L
 
 body_rows <- seq_len(nrow(wide_table)) %>% map_chr(function(i) {
   row_vals <- unlist(wide_table[i, ])
@@ -346,7 +346,7 @@ tex <- c(
   "\\begin{landscape}",
   "\\begin{table}[htbp]",
   "\\centering\\small",
-  sprintf("\\caption{Robustness checks: %d model variants. Baseline is the right-censored KNN/XGBoost price-to-value Cox specification. Price-to-value est. obs. = price-to-value estimation set size; Cox obs = total Cox model rows; Events = sold listings.}", n_models),
+  sprintf("\\caption{Robustness checks: %d model variants. Baseline is the right-censored KNN/XGBoost price-to-value Cox specification. Price-to-value $N$ = price-to-value estimation set size; Cox obs = total Cox model rows; Events = sold listings.}", n_models),
   "\\label{tab:robustness_summary}",
   sprintf("\\begin{tabular}{%s}", col_spec),
   "\\toprule",
@@ -392,8 +392,8 @@ build_article_panel <- function(panel) {
   body <- seq_len(nrow(split_rows)) %>% map_chr(function(i) {
     paste0(paste(unlist(split_rows[i, ]), collapse = " & "), " \\\\")
   })
-  result_start_idx <- which(split_rows$Aspect == "price-to-value est. obs.")
-  body <- append(body, "\\hline", after = result_start_idx - 1L)
+  result_start_idx <- which(split_rows$Aspect == "price-to-value $N$")
+  body <- append(body, "\\noalign{\\vskip 0.12em}\\hline\\noalign{\\vskip 0.12em}", after = result_start_idx - 1L)
   n_cols <- length(ids) + 1L
   c(
     sprintf("\\begin{tabular}{%s}", col_spec),
