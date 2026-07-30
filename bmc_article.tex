@@ -376,7 +376,7 @@ To ensure robustness, we ran the feature selection algorithm and estimated the C
 
 As the variables were standardised in the Cox regression, the price-to-value ratio emerges as one of the primary predictors of selling time. Its sign aligns with our prior expectations: holding all else constant, a higher price-to-value ratio is consistently associated with longer selling times. Notably, this effect is stronger in the full sample than within the restricted inter-ventile range of common selling prices. This divergence is economically sound: extreme price deviations—such as heavily overpriced vehicles—often belong to professional sellers who incorporate an extra commission fee (e.g., 10\%) and are less motivated by immediate liquidity. Their resulting exceptionally long selling times amplify the aggregate effect, explaining why the coefficient becomes smaller in absolute terms once these extremes are excluded.
 
-\textcolor{red}{Table~\ref{tab:robustness_summary} summarizes the robustness checks around the survival specification. The model labels indicate the main aspect varied in each check: C denotes censoring and delisting assumptions, P price measurement, I imputation, D duration definition, T time controls in the price model, S survival-model and price-variable alternatives, E the ensemble benchmark, and R the restricted price-to-value range. The censoring checks compare the original sold-only construction with right-censoring of listings still active at the observation cutoff and with an additional exclusion of suspected relistings. The price checks re-estimate the Cox model using fixed-price listings, initial prices, average prices, final prices, and duration-weighted prices. The imputation checks compare KNN with median/mode imputation plus missingness indicators and MICE; the time-control checks compare the rolling valuation approach with month and quarter controls in the price model. Finally, the survival-model checks compare Cox models with random survival forests and compare the machine-learning price-to-value ratio with raw offer price. Across these specifications, the hazard ratio for the standardized price-to-value variable remains below one in all Cox models, confirming that higher offer prices relative to predicted market value are consistently associated with a lower selling hazard and therefore longer expected selling times. Proportional-hazards test p-values are not displayed because they are effectively zero for all Cox specifications.}
+\textcolor{red}{Table~\ref{tab:robustness_summary} summarizes the robustness checks around the survival specification. The first row is the baseline specification: right-censored listings, KNN imputation, the XGBoost price-to-value benchmark, and a Cox model using the price-to-value ratio. Duplicate reference rows from the censoring, imputation, time-control, and survival-model blocks are therefore collapsed into this single baseline row. The baseline ML $R^2$ is the best validation-CV value from the XGBoost hyperparameter tuning, 0.9523, reported as 0.952 in the table. The remaining model labels indicate the main aspect varied in each check: C denotes censoring and delisting assumptions, P price measurement, I imputation, D duration definition, T time controls in the price model, S survival-model and price-variable alternatives, E the ensemble benchmark, and R the restricted price-to-value range. The censoring checks compare the baseline with the original sold-only construction and with an additional exclusion of suspected relistings. The price checks re-estimate the Cox model using fixed-price listings, initial prices, average prices, final prices, and duration-weighted prices. The imputation checks compare the baseline KNN approach with median/mode imputation plus missingness indicators and MICE; the time-control checks compare the baseline rolling valuation approach with month and quarter controls in the price model. Finally, the survival-model checks compare the baseline Cox price-to-value model with raw offer-price and random-survival-forest alternatives. Across these specifications, the hazard ratio for the standardized price-to-value variable remains below one in all Cox models, confirming that higher offer prices relative to predicted market value are consistently associated with a lower selling hazard and therefore longer expected selling times. Proportional-hazards test p-values are not displayed because they are effectively zero for all Cox specifications.}
 
 \begin{table}[p]
 \color{red}
@@ -385,33 +385,31 @@ As the variables were standardised in the Cox regression, the price-to-value rat
 \centering
 \scriptsize
 \renewcommand{\arraystretch}{0.92}
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{l p{0.36\linewidth} r r c c c}
 \hline
 Model & Main specification change & Cox obs. & Events & ML $R^2$ & HR & Conc.\\
 \hline
-C1 & sold-only baseline; all listings treated as sold & 460,187 & 460,187 & 0.951 & 0.941 & 0.576\\
-C2 & right-censored active-at-cutoff listings & 512,965 & 471,169 & 0.951 & 0.839 & 0.593\\
-C3 & right-censored, excluding suspected reposts/relistings & 500,750 & 461,581 & 0.951 & 0.837 & 0.592\\
-P1 & fixed-price sold-only listings & 422,857 & 393,466 & 0.951 & 0.820 & 0.588\\
-P2 & price-changing listings included, initial price & 510,724 & 469,277 & 0.951 & 0.794 & 0.604\\
-P3 & price-changing listings included, average price & 512,965 & 471,169 & 0.951 & 0.809 & 0.596\\
-P4 & price-changing listings included, final price & 512,965 & 471,169 & 0.951 & 0.835 & 0.588\\
-I1 & KNN imputation under right censoring & 512,965 & 471,169 & 0.955 & 0.836 & 0.593\\
+Baseline & right-censored price-to-value Cox model & 512,965 & 471,169 & 0.952 & 0.836 & 0.593\\
+C1 & sold-only specification; all listings treated as sold & 460,187 & 460,187 & 0.952 & 0.941 & 0.576\\
+C3 & right-censored, excluding suspected reposts/relistings & 500,750 & 461,581 & 0.952 & 0.837 & 0.592\\
+P1 & fixed-price sold-only listings & 422,857 & 393,466 & 0.952 & 0.820 & 0.588\\
+P2 & price-changing listings included, initial price & 510,724 & 469,277 & 0.952 & 0.794 & 0.604\\
+P3 & price-changing listings included, average price & 512,965 & 471,169 & 0.952 & 0.809 & 0.596\\
+P4 & price-changing listings included, final price & 512,965 & 471,169 & 0.952 & 0.835 & 0.588\\
 I2 & median/mode imputation with missingness indicators & 531,880 & 490,084 & 0.956 & 0.890 & 0.589\\
 I3 & MICE imputation with $m=5$ & 531,880 & 490,084 & 0.958 & 0.892 & 0.589\\
-D2 & alternative duration measure, days on site & 512,965 & 471,169 & 0.951 & 0.837 & 0.595\\
-T1 & rolling price model per chunk & 512,965 & 471,169 & 0.941 & 0.839 & 0.593\\
+D2 & alternative duration measure, days on site & 512,965 & 471,169 & 0.952 & 0.837 & 0.595\\
 T2 & price model with quarter dummy & 537,941 & 496,145 & 0.955 & 0.891 & 0.586\\
 T3 & price model with month dummy & 537,941 & 496,145 & 0.955 & 0.890 & 0.586\\
-S1 & right-censored Cox with price-to-value & 512,965 & 471,169 & 0.951 & 0.836 & 0.593\\
 S2 & right-censored Cox with raw offer price & 512,965 & 471,169 & -- & 0.884 & 0.584\\
-S3 & random survival forest with price-to-value & 512,965 & 471,169 & 0.951 & -- & 0.626\\
+S3 & random survival forest with price-to-value & 512,965 & 471,169 & 0.952 & -- & 0.626\\
 S4 & random survival forest with raw offer price & 512,965 & 471,169 & -- & -- & 0.613\\
 P5 & right-censored Cox with duration-weighted average price & 535,429 & 494,029 & 0.955 & 0.811 & 0.599\\
 P6 & sold-only Cox with duration-weighted average price & 483,109 & 483,109 & 0.955 & 0.877 & 0.579\\
 E1 & ensemble price benchmark & 537,941 & 496,145 & -- & 0.891 & 0.586\\
-R1 & Cox on the central 90\% of price-to-value ratios & 461,667 & 442,664 & 0.951 & 0.926 & 0.583\\
-R2 & random survival forest on the central 90\% of price-to-value ratios & 461,667 & 442,664 & 0.951 & -- & 0.599\\
+R1 & Cox on the central 90\% of price-to-value ratios & 461,667 & 442,664 & 0.952 & 0.926 & 0.583\\
+R2 & random survival forest on the central 90\% of price-to-value ratios & 461,667 & 442,664 & 0.952 & -- & 0.599\\
 \hline
 \end{tabular}
 \end{table}

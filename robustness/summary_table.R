@@ -5,8 +5,9 @@ library(tidyverse)
 # Row group 1 = model aspect labels (what changes per column).
 # Row group 2 = ML R², HR (price variable, exponentiated), C-index.
 #
-# Baseline: C2 (right-censored). All imputation, duration, and survival-model
-# checks now also use the right-censored baseline (scripts 16, 17, updated 12, 15).
+# Baseline: right-censored KNN/XGBoost price-to-value Cox specification.
+# Equivalent duplicate reference columns from the censoring, imputation, and
+# survival-model blocks are collapsed into the single Baseline column.
 #
 # Run from project root. Outputs:
 #   robustness_data/summary_table.csv   (wide, one col per model variant)
@@ -37,7 +38,7 @@ pull_val <- function(df, row_expr, col) {
   if (length(v) == 0) NA_real_ else v[[1]]
 }
 
-ml_rsq_baseline <- pull_val(res_08, model == "boost_tree" & !is_ensemble, rsq_mean)
+baseline_tuning_rsq <- 0.95234754
 
 # ---------------------------------------------------------------------------
 # 2. Column definitions: one tibble row per model variant
@@ -45,27 +46,24 @@ ml_rsq_baseline <- pull_val(res_08, model == "boost_tree" & !is_ensemble, rsq_me
 # ---------------------------------------------------------------------------
 models <- tribble(
   ~group,              ~id,  ~censoring,                 ~selling_time,     ~offer_price,       ~imputation,              ~time_ctrl,           ~price_var,          ~surv_model,
+  "Baseline",          "Baseline", "right-censored",     "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
   # Censoring checks (01/02)
   "Censoring",         "C1", "sold only",                "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
-  "Censoring",         "C2", "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
   "Censoring",         "C3", "censored, excl. reposts",  "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
   # Price measurement checks (03)
   "Price used",        "P1", "sold only (fixed price)",  "end−start",       "last (fixed)",     "KNN",                    "rolling",            "price_diff",        "Cox",
   "Price used",        "P2", "censored",                 "end−start",       "initial",          "KNN",                    "rolling",            "price_diff",        "Cox",
   "Price used",        "P3", "censored",                 "end−start",       "average",          "KNN",                    "rolling",            "price_diff",        "Cox",
   "Price used",        "P4", "censored",                 "end−start",       "final",            "KNN",                    "rolling",            "price_diff",        "Cox",
-  # Imputation checks: right-censored baseline (script 16)
-  "Imputation",        "I1", "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
+  # Imputation checks: Baseline already covers KNN with the right-censored setup.
   "Imputation",        "I2", "right-censored",           "end−start",       "last",             "median/mode + miss.",     "rolling",            "price_diff",        "Cox",
   "Imputation",        "I3", "right-censored",           "end−start",       "last",             "MICE (m=5)",             "rolling",            "price_diff",        "Cox",
-  # Duration definition (script 12, right-censored); D1 dropped (identical to C2)
+  # Duration definition (script 12, right-censored); D1 dropped (identical to Baseline)
   "Duration",          "D2", "right-censored",           "days on site",    "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
   # Time control in ML (13)
-  "Time ctrl (ML)",   "T1",  "right-censored",            "end−start",       "last",             "KNN",                    "rolling per chunk",  "price_diff",        "Cox",
   "Time ctrl (ML)",   "T2",  "right-censored",            "end−start",       "last",             "KNN",                    "quarter dummy",      "price_diff",        "Cox",
   "Time ctrl (ML)",   "T3",  "right-censored",            "end−start",       "last",             "KNN",                    "month dummy",        "price_diff",        "Cox",
-  # Price variable & survival model type (script 15, right-censored)
-  "Survival model",   "S1",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "Cox",
+  # Price variable & survival model type (script 15, right-censored); Baseline already covers Cox with price_diff.
   "Survival model",   "S2",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "Cox",
   "Survival model",   "S3",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "price_diff",        "RSF",
   "Survival model",   "S4",  "right-censored",           "end−start",       "last",             "KNN",                    "rolling",            "offer_price (raw)", "RSF",
@@ -84,39 +82,34 @@ models <- tribble(
 # ---------------------------------------------------------------------------
 models <- models %>% mutate(
   ml_rsq = case_when(
-    id == "I1" ~ pull_val(res_07_ml, imputation == "KNN (baseline)", rsq),
     id == "I2" ~ pull_val(res_07_ml, str_detect(imputation, "median"), rsq),
     id == "I3" ~ pull_val(res_14_ml, str_detect(imputation, "MICE"), rsq),
-    id == "T1" ~ pull_val(res_13, str_detect(method, "rolling"), rsq_mean),
     id == "T2" ~ pull_val(res_13, str_detect(method, "quarter"), rsq_mean),
     id == "T3" ~ pull_val(res_13, str_detect(method, "month"), rsq_mean),
     id %in% c("S2", "S4") ~ NA_real_,   # offer_price only — no ML step
     id == "E1" ~ NA_real_,   # ML R² not separately evaluated for the XGBoost+ranger simple average
-    id %in% c("R1","R2") ~ ml_rsq_baseline,
+    id %in% c("R1","R2") ~ baseline_tuning_rsq,
     id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), ml_rsq),
     id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),     ml_rsq),
-    TRUE        ~ ml_rsq_baseline
+    TRUE        ~ baseline_tuning_rsq
   ),
   hr = case_when(
+    id == "Baseline" ~ pull_val(res_15, str_detect(label, "baseline"), hr),
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"), hr_per_1sd),
-    id == "C2" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), hr_per_1sd),
     id == "C3" ~ pull_val(res_01, str_detect(scenario, "excluding"), hr_per_1sd),
     id == "P1" ~ pull_val(res_03, str_detect(scenario, "fixed-price"), hr_per_1sd),
     id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"), hr_per_1sd),
     id == "P3" ~ pull_val(res_03, str_detect(scenario, "average"), hr_per_1sd),
     id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"), hr_per_1sd),
-    # I1-I3: right-censored Cox (script 16)
-    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"), hr_per_1sd),
+    # I2-I3: right-censored Cox (script 16)
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), hr_per_1sd),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"), hr_per_1sd),
     # D1-D2: right-censored (script 12 updated)
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), hr_price_diff),
-    # T1 uses rolling-subsample fair prices = same as C2; T2/T3 use global model
-    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), hr_per_1sd),
+    # T2/T3 use global models with time dummies.
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), hr_per_1sd),
     id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   hr_per_1sd),
-    # S1-S4: right-censored (script 15 updated)
-    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), hr),
+    # S2-S4: right-censored (script 15 updated)
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), hr),
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), hr),
     id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), hr),
@@ -130,22 +123,19 @@ models <- models %>% mutate(
     id == "R2" ~ NA_real_
   ),
   concordance = case_when(
+    id == "Baseline" ~ pull_val(res_15, str_detect(label, "baseline"), concordance_cv),
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"), concordance),
-    id == "C2" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), concordance),
     id == "C3" ~ pull_val(res_01, str_detect(scenario, "excluding"), concordance),
     id == "P1" ~ pull_val(res_03, str_detect(scenario, "fixed-price"), concordance),
     id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"), concordance),
     id == "P3" ~ pull_val(res_03, str_detect(scenario, "average"), concordance),
     id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"), concordance),
-    # I1-I3: right-censored concordance (script 16)
-    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"), concordance),
+    # I2-I3: right-censored concordance (script 16)
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), concordance),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"), concordance),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), concordance),
-    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), concordance),
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), concordance),
     id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   concordance),
-    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), concordance_cv),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), concordance_cv),
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), concordance_cv),
     id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), concordance_cv),
@@ -159,14 +149,14 @@ models <- models %>% mutate(
   ml_n = case_when(
     id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), ml_n),
     id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),     ml_n),
-    id %in% c("T1","T2","T3") ~ pull_val(res_13, str_detect(method, "rolling"), n_obs),
+    id %in% c("T2","T3") ~ pull_val(res_13, str_detect(method, "rolling"), n_obs),
     id %in% c("R1","R2") ~ 563479L,
     TRUE ~ 563479L   # main rolling-window pipeline (df nrow)
   ),
   # Cox model n (total rows) and n_events
   cox_n = case_when(
+    id == "Baseline" ~ pull_val(res_15, str_detect(label, "baseline"), n),
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"),       n),
-    id == "C2" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), n),
     id == "C3" ~ pull_val(res_01, str_detect(scenario, "excluding"),        n),
     id == "P1" ~ pull_val(res_03, str_detect(scenario, "fixed-price"),      n),
     id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"),          n),
@@ -174,14 +164,11 @@ models <- models %>% mutate(
     id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"),            n),
     id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), n),
     id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),     n),
-    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    n),
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), n),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   n),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), n),
-    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), n),
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), n),
     id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   n),
-    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), n),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), n),
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), n),
     id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), n),
@@ -190,8 +177,8 @@ models <- models %>% mutate(
     id == "R2" ~ pull_val(res_19, str_detect(scenario, "RSF"), n)
   ),
   cox_events = case_when(
+    id == "Baseline" ~ pull_val(res_15, str_detect(label, "baseline"), n_events),
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"),       n_events),
-    id == "C2" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), n_events),
     id == "C3" ~ pull_val(res_01, str_detect(scenario, "excluding"),        n_events),
     id == "P1" ~ pull_val(res_03, str_detect(scenario, "fixed-price"),      n_events),
     id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"),          n_events),
@@ -199,14 +186,11 @@ models <- models %>% mutate(
     id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"),            n_events),
     id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"), n_events),
     id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),     n_events),
-    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    n_events),
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), n_events),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   n_events),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), n_events),
-    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), n_events),
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), n_events),
     id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   n_events),
-    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), n_events),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), n_events),
     id == "S3" ~ pull_val(res_15, str_detect(label, "price_diff") & str_detect(model, "RSF"), n_events),
     id == "S4" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "RSF"), n_events),
@@ -216,8 +200,8 @@ models <- models %>% mutate(
   ),
   # Schoenfeld residuals PH test p-values (price_diff-specific and global)
   ph_pval = case_when(
+    id == "Baseline" ~ pull_val(res_15, str_detect(label, "baseline"), ph_pval),
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"),       ph_pval),
-    id == "C2" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), ph_pval),
     id == "C3" ~ pull_val(res_01, str_detect(scenario, "excluding"),        ph_pval),
     id == "P1" ~ pull_val(res_03, str_detect(scenario, "fixed-price"),      ph_pval),
     id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"),          ph_pval),
@@ -225,14 +209,11 @@ models <- models %>% mutate(
     id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"),            ph_pval),
     id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"),  ph_pval),
     id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),       ph_pval),
-    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    ph_pval),
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), ph_pval),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   ph_pval),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), ph_pval),
-    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), ph_pval),
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), ph_pval),
     id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   ph_pval),
-    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), ph_pval),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), ph_pval),
     id %in% c("S3","S4") ~ NA_real_,
     id == "E1" ~ pull_val(res_17, TRUE, ph_pval),
@@ -240,8 +221,8 @@ models <- models %>% mutate(
     id == "R2" ~ NA_real_
   ),
   ph_global = case_when(
+    id == "Baseline" ~ pull_val(res_15, str_detect(label, "baseline"), ph_global),
     id == "C1" ~ pull_val(res_01, str_detect(scenario, "^baseline"),       ph_global),
-    id == "C2" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), ph_global),
     id == "C3" ~ pull_val(res_01, str_detect(scenario, "excluding"),        ph_global),
     id == "P1" ~ pull_val(res_03, str_detect(scenario, "fixed-price"),      ph_global),
     id == "P2" ~ pull_val(res_03, str_detect(scenario, "initial"),          ph_global),
@@ -249,14 +230,11 @@ models <- models %>% mutate(
     id == "P4" ~ pull_val(res_03, str_detect(scenario, "final"),            ph_global),
     id == "P5" ~ pull_val(res_18, str_detect(scenario, "right-censored"),  ph_global),
     id == "P6" ~ pull_val(res_18, str_detect(scenario, "sold only"),       ph_global),
-    id == "I1" ~ pull_val(res_16, str_detect(imputation, "KNN"),    ph_global),
     id == "I2" ~ pull_val(res_16, str_detect(imputation, "median"), ph_global),
     id == "I3" ~ pull_val(res_16, str_detect(imputation, "MICE"),   ph_global),
     id == "D2" ~ pull_val(res_12, str_detect(scenario, "available"), ph_global),
-    id == "T1" ~ pull_val(res_01, str_detect(scenario, "^right-censored"), ph_global),
     id == "T2" ~ pull_val(res_13_cox, str_detect(label, "quarter"), ph_global),
     id == "T3" ~ pull_val(res_13_cox, str_detect(label, "month"),   ph_global),
-    id == "S1" ~ pull_val(res_15, str_detect(label, "baseline"), ph_global),
     id == "S2" ~ pull_val(res_15, str_detect(label, "offer_price") & str_detect(model, "Cox"), ph_global),
     id %in% c("S3","S4") ~ NA_real_,
     id == "E1" ~ pull_val(res_17, TRUE, ph_global),
@@ -306,7 +284,7 @@ wide_table <- bind_rows(
 # 5. Print to console
 # ---------------------------------------------------------------------------
 cat("\n=== ROBUSTNESS SUMMARY TABLE ===\n")
-cat("Baseline: C2 (right-censored). Group labels: C=Censoring | P=Price-used | I=Imputation | D=Duration | T=Time-ctrl | S=Survival-model | E=Ensemble\n")
+cat("Baseline: right-censored KNN/XGBoost price-to-value Cox specification. Group labels: C=Censoring | P=Price-used | I=Imputation | D=Duration | T=Time-ctrl | S=Survival-model | E=Ensemble\n")
 
 group_header <- c(
   "Aspect",
@@ -360,11 +338,11 @@ body_tex <- c(
 
 tex <- c(
   "% Auto-generated by robustness/summary_table.R",
-  "% Baseline: C2 (right-censored)",
+  "% Baseline: right-censored KNN/XGBoost price-to-value Cox specification",
   "\\begin{landscape}",
   "\\begin{table}[htbp]",
   "\\centering\\small",
-  sprintf("\\caption{Robustness checks: %d model variants (baseline: C2, right-censored). ML obs = ML training/prediction set size; Cox obs = total Cox model rows; Events = sold listings.}", n_models),
+  sprintf("\\caption{Robustness checks: %d model variants. Baseline is the right-censored KNN/XGBoost price-to-value Cox specification. ML obs = ML training/prediction set size; Cox obs = total Cox model rows; Events = sold listings.}", n_models),
   "\\label{tab:robustness_summary}",
   sprintf("\\begin{tabular}{%s}", col_spec),
   "\\toprule",
