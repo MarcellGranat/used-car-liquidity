@@ -7,15 +7,15 @@
 \label{tab:robustness_summary}
 \begin{tabular}{lcccccccccccccccccccc}
 \toprule
- & \multicolumn{1}{c}{Baseline} & \multicolumn{2}{c}{Censoring} & \multicolumn{1}{c}{Duration} & \multicolumn{1}{c}{Ensemble ML} & \multicolumn{2}{c}{Imputation} & \multicolumn{2}{c}{Price range} & \multicolumn{14}{c}{Price used} & \multicolumn{3}{c}{Survival model} & \multicolumn{2}{c}{Time ctrl (ML)} \\
+ & \multicolumn{1}{c}{Baseline} & \multicolumn{2}{c}{Censoring} & \multicolumn{1}{c}{Duration} & \multicolumn{1}{c}{Ensemble ML} & \multicolumn{2}{c}{Imputation} & \multicolumn{2}{c}{Price range} & \multicolumn{14}{c}{Price used} & \multicolumn{3}{c}{Survival model} & \multicolumn{2}{c}{Time ctrl} \\
 \cmidrule(lr){2-2}\cmidrule(lr){3-4}\cmidrule(lr){11-11}\cmidrule(lr){19-19}\cmidrule(lr){9-10}\cmidrule(lr){20-21}\cmidrule(lr){5-18}\cmidrule(lr){14-16}\cmidrule(lr){12-13}
-Aspect & Baseline & C1 & C3 & P1 & P2 & P3 & P4 & I2 & I3 & D2 & T2 & T3 & S2 & S3 & S4 & P5 & P6 & E1 & R1 & R2 \\
+Aspect & Baseline & C1 & C2 & P1 & P2 & P3 & P4 & I1 & I2 & D1 & T1 & T2 & S1 & S2 & S3 & P5 & P6 & E1 & R1 & R2 \\
 \midrule
 Censoring & right-censored & sold only & censored, excl. reposts & sold only (fixed price) & censored & censored & censored & right-censored & right-censored & right-censored & right-censored & right-censored & right-censored & right-censored & right-censored & right-censored & sold only & right-censored & right-censored & right-censored \\
 Selling time & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & days on site & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start \\
 Offer price & last & last & last & last (fixed) & initial & average & final & last & last & last & last & last & last & last & last & duration-wtd avg & duration-wtd avg & last & last & last \\
 Imputation & kNN & kNN & kNN & kNN & kNN & kNN & kNN & median/mode + miss. & MICE (m=5) & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN \\
-Time ctrl (ML) & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & quarter dummy & month dummy & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling \\
+Time ctrl & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & quarter dummy & month dummy & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling \\
 Price model & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & - & XGBoost & - & XGBoost & XGBoost & ensemble & XGBoost & XGBoost \\
 Price variable & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & offer price & price-to-value & offer price & price-to-value & price-to-value & price-to-value & price-to-value (5-95%) & price-to-value (5-95%) \\
 Survival model & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox & RSF & RSF & Cox & Cox & Cox & Cox & RSF \\

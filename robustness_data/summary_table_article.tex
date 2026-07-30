@@ -1,6 +1,6 @@
 \begin{sidewaystable}[p]
 \color{red}
-\caption{Robustness checks for the price-to-value effect in survival models, part I. HR denotes the hazard ratio for the standardized price-to-value variable; values below one imply longer expected selling times at higher price-to-value ratios.}
+\caption{Robustness checks for the price-to-value effect in survival models, Panel A. HR denotes the hazard ratio for the standardized price-to-value variable; values below one imply longer expected selling times at higher price-to-value ratios.}
 \label{tab:robustness_summary}
 \centering
 \tiny
@@ -8,13 +8,13 @@
 \setlength{\tabcolsep}{3.0pt}
 \begin{tabular}{p{2.0cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}}
 \hline
-Aspect & Baseline & C1 & C3 & P1 & P2 & P3 & P4 & I2 & I3 & D2 \\
+Aspect & Baseline & C1 & C2 & P1 & P2 & P3 & P4 & I1 & I2 & D1 \\
 \hline
 Censoring & right-censored & sold only & censored, excl. reposts & sold only (fixed price) & censored & censored & censored & right-censored & right-censored & right-censored \\
 Selling time & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & days on site \\
 Offer price & last & last & last & last (fixed) & initial & average & final & last & last & last \\
 Imputation & kNN & kNN & kNN & kNN & kNN & kNN & kNN & median/mode + miss. & MICE (m=5) & kNN \\
-Time ctrl (ML) & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling \\
+Time ctrl & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling \\
 Price model & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost \\
 Price variable & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value \\
 Survival model & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox \\
@@ -30,7 +30,7 @@ Concordance & 0.593 & 0.576 & 0.592 & 0.588 & 0.604 & 0.596 & 0.588 & 0.589 & 0.
 \end{sidewaystable}
 \begin{sidewaystable}[p]
 \color{red}
-\caption{Robustness checks for the price-to-value effect in survival models, part II. HR denotes the hazard ratio for the standardized price-to-value variable; values below one imply longer expected selling times at higher price-to-value ratios.}
+\caption{Robustness checks for the price-to-value effect in survival models, Panel B. HR denotes the hazard ratio for the standardized price-to-value variable; values below one imply longer expected selling times at higher price-to-value ratios.}
 
 \centering
 \tiny
@@ -38,13 +38,13 @@ Concordance & 0.593 & 0.576 & 0.592 & 0.588 & 0.604 & 0.596 & 0.588 & 0.589 & 0.
 \setlength{\tabcolsep}{3.0pt}
 \begin{tabular}{p{2.0cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}}
 \hline
-Aspect & T2 & T3 & S2 & S3 & S4 & P5 & P6 & E1 & R1 & R2 \\
+Aspect & T1 & T2 & S1 & S2 & S3 & P5 & P6 & E1 & R1 & R2 \\
 \hline
 Censoring & right-censored & right-censored & right-censored & right-censored & right-censored & right-censored & sold only & right-censored & right-censored & right-censored \\
 Selling time & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start \\
 Offer price & last & last & last & last & last & duration-wtd avg & duration-wtd avg & last & last & last \\
 Imputation & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN \\
-Time ctrl (ML) & quarter dummy & month dummy & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling \\
+Time ctrl & quarter dummy & month dummy & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling \\
 Price model & XGBoost & XGBoost & - & XGBoost & - & XGBoost & XGBoost & ensemble & XGBoost & XGBoost \\
 Price variable & price-to-value & price-to-value & offer price & price-to-value & offer price & price-to-value & price-to-value & price-to-value & price-to-value (5-95\\%) & price-to-value (5-95\\%) \\
 Survival model & Cox & Cox & Cox & RSF & RSF & Cox & Cox & Cox & Cox & RSF \\
