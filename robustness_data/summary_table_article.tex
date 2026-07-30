@@ -6,49 +6,49 @@
 \tiny
 \renewcommand{\arraystretch}{0.78}
 \setlength{\tabcolsep}{2.6pt}
-\textbf{Panel A}\\[-0.2em]
 \begin{tabular}{p{2.0cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}}
+\multicolumn{11}{l}{\textbf{Panel A}}\\[-0.2em]
 \hline
-Aspect & Baseline & C1 & C2 & P1 & P2 & P3 & P4 & I1 & I2 & D1 \\
+Aspect & Baseline & C1 & C2 & P1 & P2 & P3 & P4 & P5 & P6 & I1 \\
 \hline
-Censoring & right-censored & sold only & censored, excl. reposts & sold only (fixed price) & censored & censored & censored & right-censored & right-censored & right-censored \\
-Selling time & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & days on site \\
-Offer price & last & last & last & last (fixed) & initial & average & final & last & last & last \\
-Imputation & kNN & kNN & kNN & kNN & kNN & kNN & kNN & median/mode + miss. & MICE (m=5) & kNN \\
-Time ctrl & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling \\
+Censoring & right-censored & sold only & censored, excl. reposts & sold only (fixed price) & censored & censored & censored & right-censored & sold only & right-censored \\
+Selling time & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start \\
+Offer price & last & last & last & last (fixed) & initial & average & final & duration-wtd avg & duration-wtd avg & last \\
+Imputation & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN & median/mode + miss. \\
+Time control & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling \\
 Price model & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost & XGBoost \\
 Price variable & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value & price-to-value \\
 Survival model & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox & Cox \\
-ML obs & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 \\
-$N$ & 512,965 & 460,187 & 500,750 & 422,857 & 510,724 & 512,965 & 512,965 & 531,880 & 531,880 & 512,965 \\
-Events & 471,169 & 460,187 & 461,581 & 393,466 & 469,277 & 471,169 & 471,169 & 490,084 & 490,084 & 471,169 \\
-ML $R^2$ & 0.952 & 0.952 & 0.952 & 0.952 & 0.952 & 0.952 & 0.952 & 0.956 & 0.958 & 0.952 \\
-HR & 0.836 & 0.941 & 0.837 & 0.820 & 0.794 & 0.809 & 0.835 & 0.890 & 0.892 & 0.837 \\
-Concordance & 0.593 & 0.576 & 0.592 & 0.588 & 0.604 & 0.596 & 0.588 & 0.589 & 0.589 & 0.595
- \\
+\hline
+price-to-value est. obs. & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 561,338 & 561,338 & 563,479 \\
+$N$ & 512,965 & 460,187 & 500,750 & 422,857 & 510,724 & 512,965 & 512,965 & 535,429 & 483,109 & 531,880 \\
+Events & 471,169 & 460,187 & 461,581 & 393,466 & 469,277 & 471,169 & 471,169 & 494,029 & 483,109 & 490,084 \\
+price-to-value $R^2$ & 0.952 & 0.952 & 0.952 & 0.952 & 0.952 & 0.952 & 0.952 & 0.955 & 0.955 & 0.956 \\
+HR & 0.836 & 0.941 & 0.837 & 0.820 & 0.794 & 0.809 & 0.835 & 0.811 & 0.877 & 0.890 \\
+Concordance & 0.593 & 0.576 & 0.592 & 0.588 & 0.604 & 0.596 & 0.588 & 0.599 & 0.579 & 0.589 \\
 \hline
 \end{tabular}
 \vspace{0.45em}
-\textbf{Panel B}\\[-0.2em]
 \begin{tabular}{p{2.0cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}p{1.48cm}}
+\multicolumn{11}{l}{\textbf{Panel B}}\\[-0.2em]
 \hline
-Aspect & T1 & T2 & S1 & S2 & S3 & P5 & P6 & E1 & R1 & R2 \\
+Aspect & I2 & D1 & T1 & T2 & S1 & S2 & S3 & E1 & R1 & R2 \\
 \hline
-Censoring & right-censored & right-censored & right-censored & right-censored & right-censored & right-censored & sold only & right-censored & right-censored & right-censored \\
-Selling time & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start \\
-Offer price & last & last & last & last & last & duration-wtd avg & duration-wtd avg & last & last & last \\
-Imputation & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN \\
-Time ctrl & quarter dummy & month dummy & rolling & rolling & rolling & rolling & rolling & rolling & rolling & rolling \\
-Price model & XGBoost & XGBoost & - & XGBoost & - & XGBoost & XGBoost & ensemble & XGBoost & XGBoost \\
-Price variable & price-to-value & price-to-value & offer price & price-to-value & offer price & price-to-value & price-to-value & price-to-value & price-to-value (5-95\\%) & price-to-value (5-95\\%) \\
-Survival model & Cox & Cox & Cox & RSF & RSF & Cox & Cox & Cox & Cox & RSF \\
-ML obs & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 561,338 & 561,338 & 563,479 & 563,479 & 563,479 \\
-$N$ & 537,941 & 537,941 & 512,965 & 512,965 & 512,965 & 535,429 & 483,109 & 537,941 & 461,667 & 461,667 \\
-Events & 496,145 & 496,145 & 471,169 & 471,169 & 471,169 & 494,029 & 483,109 & 496,145 & 442,664 & 442,664 \\
-ML $R^2$ & 0.955 & 0.955 & -- & 0.952 & -- & 0.955 & 0.955 & -- & 0.952 & 0.952 \\
-HR & 0.891 & 0.890 & 0.884 & -- & -- & 0.811 & 0.877 & 0.891 & 0.926 & -- \\
-Concordance & 0.586 & 0.586 & 0.584 & 0.626 & 0.613 & 0.599 & 0.579 & 0.586 & 0.583 & 0.599
- \\
+Censoring & right-censored & right-censored & right-censored & right-censored & right-censored & right-censored & right-censored & right-censored & right-censored & right-censored \\
+Selling time & end-start & days on site & end-start & end-start & end-start & end-start & end-start & end-start & end-start & end-start \\
+Offer price & last & last & last & last & last & last & last & last & last & last \\
+Imputation & MICE (m=5) & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN & kNN \\
+Time control & rolling & rolling & quarter dummy & month dummy & rolling & rolling & rolling & rolling & rolling & rolling \\
+Price model & XGBoost & XGBoost & XGBoost & XGBoost & - & XGBoost & - & ensemble & XGBoost & XGBoost \\
+Price variable & price-to-value & price-to-value & price-to-value & price-to-value & offer price & price-to-value & offer price & price-to-value & price-to-value (5-95\\%) & price-to-value (5-95\\%) \\
+Survival model & Cox & Cox & Cox & Cox & Cox & RSF & RSF & Cox & Cox & RSF \\
+\hline
+price-to-value est. obs. & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 & 563,479 \\
+$N$ & 531,880 & 512,965 & 537,941 & 537,941 & 512,965 & 512,965 & 512,965 & 537,941 & 461,667 & 461,667 \\
+Events & 490,084 & 471,169 & 496,145 & 496,145 & 471,169 & 471,169 & 471,169 & 496,145 & 442,664 & 442,664 \\
+price-to-value $R^2$ & 0.958 & 0.952 & 0.955 & 0.955 & -- & 0.952 & -- & -- & 0.952 & 0.952 \\
+HR & 0.892 & 0.837 & 0.891 & 0.890 & 0.884 & -- & -- & 0.891 & 0.926 & -- \\
+Concordance & 0.589 & 0.595 & 0.586 & 0.586 & 0.584 & 0.626 & 0.613 & 0.586 & 0.583 & 0.599 \\
 \hline
 \end{tabular}
 \end{sidewaystable}

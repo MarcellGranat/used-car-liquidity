@@ -56,21 +56,21 @@ models <- tribble(
   "Price used",        "P2", "censored",                 "end-start",       "initial",          "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
   "Price used",        "P3", "censored",                 "end-start",       "average",          "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
   "Price used",        "P4", "censored",                 "end-start",       "final",            "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
+  # Duration-weighted average price (script 18)
+  "Price used",        "P5",  "right-censored",          "end-start",       "duration-wtd avg", "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
+  "Price used",        "P6",  "sold only",               "end-start",       "duration-wtd avg", "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
   # Imputation checks: Baseline already covers KNN with the right-censored setup.
   "Imputation",        "I1", "right-censored",           "end-start",       "last",             "median/mode + miss.",     "rolling",            "XGBoost",    "price-to-value",        "Cox",
   "Imputation",        "I2", "right-censored",           "end-start",       "last",             "MICE (m=5)",             "rolling",            "XGBoost",    "price-to-value",        "Cox",
   # Duration definition (script 12, right-censored); D1 dropped (identical to Baseline)
   "Duration",          "D1", "right-censored",           "days on site",    "last",             "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
   # Time control in ML (13)
-  "Time ctrl",        "T1",  "right-censored",            "end-start",       "last",             "kNN",                    "quarter dummy",      "XGBoost",    "price-to-value",        "Cox",
-  "Time ctrl",        "T2",  "right-censored",            "end-start",       "last",             "kNN",                    "month dummy",        "XGBoost",    "price-to-value",        "Cox",
+  "Time control",     "T1",  "right-censored",            "end-start",       "last",             "kNN",                    "quarter dummy",      "XGBoost",    "price-to-value",        "Cox",
+  "Time control",     "T2",  "right-censored",            "end-start",       "last",             "kNN",                    "month dummy",        "XGBoost",    "price-to-value",        "Cox",
   # Price variable & survival model type (script 15, right-censored); Baseline already covers Cox with price_diff.
   "Survival model",   "S1",  "right-censored",           "end-start",       "last",             "kNN",                    "rolling",            "-",          "offer price",           "Cox",
   "Survival model",   "S2",  "right-censored",           "end-start",       "last",             "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "RSF",
   "Survival model",   "S3",  "right-censored",           "end-start",       "last",             "kNN",                    "rolling",            "-",          "offer price",           "RSF",
-  # Duration-weighted average price (script 18)
-  "Price used",       "P5",  "right-censored",           "end-start",       "duration-wtd avg", "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
-  "Price used",       "P6",  "sold only",                "end-start",       "duration-wtd avg", "kNN",                    "rolling",            "XGBoost",    "price-to-value",        "Cox",
   # Ensemble ML (script 17, right-censored)
   "Ensemble ML",      "E1",  "right-censored",           "end-start",       "last",             "kNN",                    "rolling",            "ensemble",   "price-to-value",        "Cox",
   # Price-range restriction: 90–110% only (script 19)
@@ -253,9 +253,9 @@ fmt_n <- function(x) ifelse(is.na(x), "—", formatC(as.integer(x), big.mark = "
 
 aspect_labels <- c(
   "Censoring", "Selling time", "Offer price", "Imputation",
-  "Time ctrl", "Price model", "Price variable", "Survival model",
-  "ML obs", "$N$", "Events",
-  "ML $R^2$", "HR", "Concordance",
+  "Time control", "Price model", "Price variable", "Survival model",
+  "price-to-value est. obs.", "$N$", "Events",
+  "price-to-value $R^2$", "HR", "Concordance",
   "PH p (price_diff)", "PH p (global)"
 )
 
@@ -268,14 +268,14 @@ wide_table <- bind_rows(
   make_row("Selling time",   models$selling_time),
   make_row("Offer price",    models$offer_price),
   make_row("Imputation",     models$imputation),
-  make_row("Time ctrl",      models$time_ctrl),
+  make_row("Time control",   models$time_ctrl),
   make_row("Price model",    models$price_model),
   make_row("Price variable", models$price_var),
   make_row("Survival model", models$surv_model),
-  make_row("ML obs",         fmt_n(models$ml_n)),
+  make_row("price-to-value est. obs.", fmt_n(models$ml_n)),
   make_row("$N$",            fmt_n(models$cox_n)),
   make_row("Events",         fmt_n(models$cox_events)),
-  make_row("ML $R^2$",            fmt(models$ml_rsq)),
+  make_row("price-to-value $R^2$",    fmt(models$ml_rsq)),
   make_row("HR",                  fmt(models$hr)),
   make_row("Concordance",         fmt(models$concordance)),
   make_row("PH p (price_diff)",   fmt(models$ph_pval,  d = 4)),
@@ -286,7 +286,7 @@ wide_table <- bind_rows(
 # 5. Print to console
 # ---------------------------------------------------------------------------
 cat("\n=== ROBUSTNESS SUMMARY TABLE ===\n")
-cat("Baseline: right-censored KNN/XGBoost price-to-value Cox specification. Group labels: C=Censoring | P=Price-used | I=Imputation | D=Duration | T=Time-ctrl | S=Survival-model | E=Ensemble\n")
+cat("Baseline: right-censored KNN/XGBoost price-to-value Cox specification. Group labels: C=Censoring | P=Price-used | I=Imputation | D=Duration | T=Time-control | S=Survival-model | E=Ensemble\n")
 
 group_header <- c(
   "Aspect",
@@ -311,8 +311,10 @@ n_models <- nrow(models)
 
 group_col_ranges <- models %>%
   mutate(col_idx = row_number() + 1L) %>%
-  group_by(group) %>%
-  summarise(first = min(col_idx), last = max(col_idx), .groups = "drop")
+  mutate(group_run = cumsum(group != lag(group, default = first(group)))) %>%
+  group_by(group_run, group) %>%
+  summarise(first = min(col_idx), last = max(col_idx), .groups = "drop") %>%
+  arrange(first)
 
 cmidrules <- group_col_ranges %>%
   mutate(rule = sprintf("\\cmidrule(lr){%d-%d}", first, last)) %>%
@@ -325,7 +327,7 @@ group_header_tex <- group_col_ranges %>%
 id_header_tex  <- paste(models$id,    collapse = " & ")
 col_spec       <- paste0("l", paste(rep("c", n_models), collapse = ""))
 
-sep_row_idx <- which(wide_table$Aspect == "ML $R^2$") - 1L
+sep_row_idx <- which(wide_table$Aspect == "price-to-value est. obs.") - 1L
 
 body_rows <- seq_len(nrow(wide_table)) %>% map_chr(function(i) {
   row_vals <- unlist(wide_table[i, ])
@@ -344,7 +346,7 @@ tex <- c(
   "\\begin{landscape}",
   "\\begin{table}[htbp]",
   "\\centering\\small",
-  sprintf("\\caption{Robustness checks: %d model variants. Baseline is the right-censored KNN/XGBoost price-to-value Cox specification. ML obs = ML training/prediction set size; Cox obs = total Cox model rows; Events = sold listings.}", n_models),
+  sprintf("\\caption{Robustness checks: %d model variants. Baseline is the right-censored KNN/XGBoost price-to-value Cox specification. Price-to-value est. obs. = price-to-value estimation set size; Cox obs = total Cox model rows; Events = sold listings.}", n_models),
   "\\label{tab:robustness_summary}",
   sprintf("\\begin{tabular}{%s}", col_spec),
   "\\toprule",
@@ -388,16 +390,18 @@ build_article_panel <- function(panel) {
     mutate(across(everything(), tex_cell))
   col_spec <- paste0("p{2.0cm}", paste(rep("p{1.48cm}", length(ids)), collapse = ""))
   body <- seq_len(nrow(split_rows)) %>% map_chr(function(i) {
-    paste(unlist(split_rows[i, ]), collapse = " & ")
+    paste0(paste(unlist(split_rows[i, ]), collapse = " & "), " \\\\")
   })
+  result_start_idx <- which(split_rows$Aspect == "price-to-value est. obs.")
+  body <- append(body, "\\hline", after = result_start_idx - 1L)
+  n_cols <- length(ids) + 1L
   c(
-    sprintf("\\textbf{Panel %s}\\\\[-0.2em]", panel$suffix),
     sprintf("\\begin{tabular}{%s}", col_spec),
+    sprintf("\\multicolumn{%d}{l}{\\textbf{Panel %s}}\\\\[-0.2em]", n_cols, panel$suffix),
     "\\hline",
     sprintf("Aspect & %s \\\\", paste(split_models$id, collapse = " & ")),
     "\\hline",
-    paste(body, collapse = " \\\\\n"),
-    " \\\\",
+    body,
     "\\hline",
     "\\end{tabular}"
   )
