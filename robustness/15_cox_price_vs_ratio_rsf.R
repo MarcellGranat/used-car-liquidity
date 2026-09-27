@@ -10,16 +10,36 @@ library(ranger)
 #   (C) Random Survival Forest (RSF via ranger) with price_diff
 #   (D) RSF with offer_price only
 #
-# RSF pseudo-HR: RSF does not assume proportional hazards so there is no single
-# constant HR. We compute a partial-dependence pseudo-HR:
-#   1. Fit RSF on a 50k subsample (write.forest=TRUE).
-#   2. At the median event time t*, predict cumulative hazard H(t*) for every
-#      observation under (a) observed price_var and (b) price_var + 1 SD.
-#   3. pseudo-HR = exp(mean_i[ log H_shifted(t*) - log H_obs(t*) ])
-# This is the average multiplicative change in instantaneous hazard per 1-SD
-# increase in the price variable, averaged across the covariate distribution.
-# It is comparable to the Cox per-1-SD HR but is a marginal average, not a
-# proportionality constant.
+# Tuning: Cox is tuned via cross-validated LASSO (select_cox_terms(), cv.glmnet
+# on a 10k subsample). To give RSF comparable rigor rather than ranger()
+# defaults + an untuned trees count, RSF hyperparameters (mtry, min.node.size,
+# num.trees) are selected by a small grid searched via k-fold CV concordance
+# on a subsample (tune_rsf_hyperparams()) -- mirroring the Cox LASSO tuning's
+# subsample-then-refit pattern.
+#
+# Two concordance numbers are reported per scenario:
+#   - concordance: single fit on the FULL right-censored population
+#     (baseline_df, n=512,965) -- apparent concordance for Cox, OOB
+#     concordance for RSF. Kept for continuity with the original methodology.
+#   - concordance_cv: genuine k-fold out-of-fold (OOF) concordance, refit per
+#     fold, scored on the held-out fold. Computed on a SHARED evaluation
+#     subsample (eval_pool, n=60,000, fixed rows/folds via make_folds()) used
+#     IDENTICALLY by Cox and RSF -- fitting RSF's k-fold refits on the full
+#     512,965-row population is computationally prohibitive (empirically,
+#     one 300-tree/70-term/40k-row fit takes ~5 minutes; 5 refits x the full
+#     population would take many hours). A common 60k-row subsample keeps the
+#     comparison on an identical resampling protocol for both models while
+#     remaining tractable. Previously RSF's concordance_cv was just ranger's
+#     single-fit OOB error -- a different resampling mechanism from Cox's
+#     k-fold OOF; that asymmetry (also raised independently by a reviewer) is
+#     fixed here. Per-fold concordance SE is reported for both models.
+#
+# RSF risk score for concordance: the "mortality" score of Ishwaran et al.
+# (2008) -- total predicted cumulative hazard across a fold-specific model's
+# event-time grid, rowSums(predict(fit, newdata)$chf). Higher score = higher
+# risk = shorter expected selling time. RSF does not assume proportional
+# hazards, so no HR is reported for RSF (hr = NA); permutation variable
+# importance for the price variable is reported instead (vi_price_var).
 
 message("Loading data ", Sys.time())
 load("data/surv_raw_df.RData")
@@ -27,6 +47,7 @@ censored_pop_df <- readRDS("robustness_data/censored_pop_knn_df.rds")
 message("Data loaded ", Sys.time())
 
 NON_PREDICTOR_COLS <- c("id", "date_start", "date_end", "duration", "sold")
+N_THREADS <- min(8L, parallel::detectCores())
 
 # Right-censored baseline (C2): sold population + censored population.
 # Consistent with the methodological decision that C2 is the base specification.
@@ -38,27 +59,46 @@ baseline_df <- bind_rows(
   mutate(across(where(is.factor), droplevels)) %>%
   drop_na()
 message("baseline_df (right-censored) n=", nrow(baseline_df))
-rm(censored_pop_df); invisible(gc())
+rm(censored_pop_df, surv_raw_df); invisible(gc())
 
-oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
+# --- Shared k-fold assignment and evaluation pool, reused by Cox and RSF -----
+make_folds <- function(n, k = 5L, seed = 123L) {
   set.seed(seed)
-  df    <- .data %>% filter(duration > 0)
-  n     <- nrow(df)
-  folds <- sample(rep(seq_len(k), length.out = n))
-  num_t <- df %>% dplyr::select(all_of(terms)) %>% dplyr::select(where(is.numeric)) %>% names()
-  oof_lp <- numeric(n)
+  sample(rep(seq_len(k), length.out = n))
+}
+
+# Fixed subsample of rows shared by every scenario's concordance_cv, so Cox
+# and RSF (and price_diff vs offer_price) are all compared on identical rows.
+make_eval_pool <- function(.data, n_eval = 6e4, seed = 123L) {
+  set.seed(seed)
+  .data %>% filter(duration > 0) %>% sample_n(min(n_eval, sum(.data$duration > 0)))
+}
+
+oos_concordance_cox <- function(eval_df, terms, k = 5L, seed = 123L) {
+  n     <- nrow(eval_df)
+  folds <- make_folds(n, k, seed)
+  num_t <- eval_df %>% dplyr::select(all_of(terms)) %>% dplyr::select(where(is.numeric)) %>% names()
+  oof_lp    <- numeric(n)
+  fold_conc <- numeric(k)
   for (fold in seq_len(k)) {
-    tr <- df[folds != fold, ]
-    te <- df[folds == fold, ]
+    tr <- eval_df[folds != fold, ]
+    te <- eval_df[folds == fold, ]
     ctrs <- setNames(sapply(num_t, function(v) mean(tr[[v]], na.rm = TRUE)), num_t)
     sds  <- setNames(sapply(num_t, function(v) sd(tr[[v]],   na.rm = TRUE)), num_t)
     tr_d <- tr %>% dplyr::select(all_of(terms), duration, sold)
     te_d <- te %>% dplyr::select(all_of(terms), duration, sold)
     for (v in num_t) { tr_d[[v]] <- (tr_d[[v]] - ctrs[[v]]) / sds[[v]]; te_d[[v]] <- (te_d[[v]] - ctrs[[v]]) / sds[[v]] }
-    oof_lp[folds == fold] <- predict(coxph(Surv(duration, sold) ~ ., data = tr_d), newdata = te_d, type = "lp")
+    lp_fold <- predict(coxph(Surv(duration, sold) ~ ., data = tr_d), newdata = te_d, type = "lp")
+    oof_lp[folds == fold] <- lp_fold
+    conc_fold <- concordance(Surv(te_d$duration, te_d$sold) ~ lp_fold)$concordance
+    fold_conc[fold] <- max(conc_fold, 1 - conc_fold)
   }
-  conc <- concordance(Surv(df$duration, df$sold) ~ oof_lp)$concordance
-  max(conc, 1 - conc)
+  conc <- concordance(Surv(eval_df$duration, eval_df$sold) ~ oof_lp)$concordance
+  list(
+    concordance      = max(conc, 1 - conc),
+    concordance_se   = sd(fold_conc) / sqrt(k),
+    fold_concordance = fold_conc
+  )
 }
 
 # Helper: LASSO term selection (same as published pipeline)
@@ -77,7 +117,7 @@ select_cox_terms <- function(.data, exclude_vars = character(0), seed = 123, n_c
   broom::tidy(fit_1se) %>% pull(term)
 }
 
-fit_cox <- function(.data, terms, price_var, label, k = 5L) {
+fit_cox <- function(.data, eval_pool, terms, price_var, label, k = 5L) {
   message("  Fitting Cox (full data): ", label)
   numeric_terms <- .data %>% dplyr::select(all_of(terms)) %>% dplyr::select(where(is.numeric)) %>% names()
   design_df <- .data %>%
@@ -86,79 +126,194 @@ fit_cox <- function(.data, terms, price_var, label, k = 5L) {
   fit <- coxph(Surv(duration, sold) ~ ., data = design_df)
   hr_row <- broom::tidy(fit, conf.int = TRUE, exponentiate = TRUE) %>% filter(term == price_var)
 
-  # k-fold OOF concordance on full data (consistent with all other scripts)
-  message("    OOS concordance (k=", k, ", n=", nrow(.data), ") ", Sys.time())
-  conc_cv <- oos_concordance_cox(.data, terms, k = k)
+  # k-fold OOF concordance on the shared evaluation pool (same rows/folds as RSF)
+  message("    OOS concordance (k=", k, ", eval n=", nrow(eval_pool), ") ", Sys.time())
+  cv_res <- oos_concordance_cox(eval_pool %>% dplyr::select(all_of(terms), duration, sold), terms, k = k)
 
   ph        <- tryCatch(cox.zph(fit), error = function(e) NULL)
   ph_price  <- if (!is.null(ph) && "price_diff" %in% rownames(ph$table)) ph$table["price_diff", "p"] else NA_real_
   ph_global <- if (!is.null(ph)) ph$table["GLOBAL",     "p"] else NA_real_
   tibble(
-    model          = "Cox (coxph)",
-    price_var      = price_var,
-    label          = label,
-    n              = fit$n,
-    n_events       = fit$nevent,
-    n_terms        = length(terms),
-    concordance    = round(fit$concordance["concordance"], 4),
-    concordance_cv = round(conc_cv, 4),
-    hr             = if (nrow(hr_row) == 1) hr_row$estimate   else NA_real_,
-    hr_conf_low    = if (nrow(hr_row) == 1) hr_row$conf.low   else NA_real_,
-    hr_conf_high   = if (nrow(hr_row) == 1) hr_row$conf.high  else NA_real_,
-    hr_pvalue      = if (nrow(hr_row) == 1) hr_row$p.value    else NA_real_,
-    vi_price_var   = NA_real_,
-    ph_pval        = ph_price,
-    ph_global      = ph_global
+    model               = "Cox (coxph)",
+    price_var           = price_var,
+    label               = label,
+    n                   = fit$n,
+    n_events            = fit$nevent,
+    n_terms             = length(terms),
+    concordance         = round(fit$concordance["concordance"], 4),
+    concordance_cv      = round(cv_res$concordance, 4),
+    concordance_se      = round(cv_res$concordance_se, 4),
+    hr                  = if (nrow(hr_row) == 1) hr_row$estimate   else NA_real_,
+    hr_conf_low         = if (nrow(hr_row) == 1) hr_row$conf.low   else NA_real_,
+    hr_conf_high        = if (nrow(hr_row) == 1) hr_row$conf.high  else NA_real_,
+    hr_pvalue           = if (nrow(hr_row) == 1) hr_row$p.value    else NA_real_,
+    vi_price_var        = NA_real_,
+    ph_pval             = ph_price,
+    ph_global           = ph_global,
+    tuned_mtry          = NA_integer_,
+    tuned_min_node_size = NA_integer_,
+    tuned_num_trees     = NA_integer_
   )
 }
 
-fit_rsf <- function(.data, terms, price_var, label, num_trees = 50) {
-  message("  Fitting RSF: ", label)
+# RSF "mortality" risk score (Ishwaran et al. 2008): total predicted
+# cumulative hazard across the fitted model's event-time grid.
+rsf_risk_score <- function(fit, newdata) {
+  chf <- predict(fit, data = newdata)$chf
+  rowSums(chf)
+}
+
+# Small grid over mtry (as a fraction of available terms), min.node.size, and
+# num.trees, selected by k-fold CV concordance on a subsample -- as suggested
+# by the reviewer, giving RSF comparable tuning rigor to the Cox LASSO step.
+tune_rsf_hyperparams <- function(.data, terms, price_var, seed = 123, n_tune = 1.5e4, k = 3L) {
+  message("  Tuning RSF hyperparameters for ", price_var, " via grid + ", k, "-fold CV (subsample n=", n_tune, ") ", Sys.time())
+  set.seed(seed)
   design_df <- .data %>%
+    filter(duration > 0) %>%
+    sample_n(min(n_tune, sum(.data$duration > 0))) %>%
     dplyr::select(all_of(terms), duration, sold) %>%
     mutate(across(where(is.factor), droplevels))
-  n_threads <- parallel::detectCores()
-  message("    n=", nrow(design_df), " trees=", num_trees, " threads=", n_threads)
-  set.seed(123)
 
-  rsf <- ranger(
-    Surv(duration, sold) ~ .,
-    data         = design_df,
-    num.trees    = num_trees,
-    num.threads  = n_threads,
-    importance   = "none",
-    splitrule    = "logrank",
-    write.forest = FALSE,
-    verbose      = FALSE
-  )
+  p <- length(terms)
+  grid <- expand_grid(
+    mtry_frac     = c(sqrt(p) / p, 1 / 3),
+    min.node.size = c(3, 20),
+    num.trees     = c(100, 200)
+  ) %>%
+    mutate(mtry = pmax(1L, round(mtry_frac * p)))
 
-  vi_val       <- NA_real_
-  n_events_val <- sum(design_df$sold, na.rm = TRUE)
-  message("    OOB concordance: ", round(1 - rsf$prediction.error, 4))
+  n     <- nrow(design_df)
+  folds <- make_folds(n, k, seed)
 
-  tibble(
-    model          = sprintf("RSF (ranger, logrank, %d trees, n=%d)", num_trees, nrow(design_df)),
-    price_var      = price_var,
-    label          = label,
-    n              = nrow(design_df),
-    n_events       = n_events_val,
-    n_terms        = length(terms),
-    concordance    = round(1 - rsf$prediction.error, 4),
-    concordance_cv = round(1 - rsf$prediction.error, 4),  # OOB is already cross-validated
-    hr             = NA_real_,   # pseudo-HR dropped; requires write.forest which is memory-prohibitive
-    hr_conf_low    = NA_real_,
-    hr_conf_high   = NA_real_,
-    hr_pvalue      = NA_real_,
-    vi_price_var   = vi_val,
-    ph_pval        = NA_real_,
-    ph_global      = NA_real_
+  grid$mean_concordance <- map_dbl(seq_len(nrow(grid)), function(i) {
+    message("    grid ", i, "/", nrow(grid), ": mtry=", grid$mtry[i],
+            " min.node.size=", grid$min.node.size[i], " num.trees=", grid$num.trees[i], " ", Sys.time())
+    fold_conc <- numeric(k)
+    for (fold in seq_len(k)) {
+      tr <- design_df[folds != fold, ]
+      te <- design_df[folds == fold, ]
+      fit_fold <- ranger(
+        Surv(duration, sold) ~ .,
+        data          = tr,
+        num.trees     = grid$num.trees[i],
+        mtry          = grid$mtry[i],
+        min.node.size = grid$min.node.size[i],
+        splitrule     = "logrank",
+        write.forest  = TRUE,
+        num.threads   = N_THREADS,
+        verbose       = FALSE
+      )
+      risk <- rsf_risk_score(fit_fold, te)
+      conc <- concordance(Surv(te$duration, te$sold) ~ risk)$concordance
+      fold_conc[fold] <- max(conc, 1 - conc)
+      rm(fit_fold, tr, te, risk); invisible(gc(FALSE))
+    }
+    mean(fold_conc)
+  })
+
+  best <- grid %>% arrange(desc(mean_concordance), num.trees, mtry) %>% slice(1)
+  message("    Best RSF hyperparameters for ", price_var, ": mtry=", best$mtry,
+          " (frac=", round(best$mtry_frac, 3), "), min.node.size=", best$min.node.size,
+          ", num.trees=", best$num.trees, ", CV concordance=", round(best$mean_concordance, 4))
+
+  list(
+    mtry          = best$mtry,
+    mtry_frac     = best$mtry_frac,
+    min.node.size = best$min.node.size,
+    num.trees     = best$num.trees,
+    tuning_grid   = grid
   )
 }
+
+fit_rsf <- function(.data, eval_pool, terms, price_var, label, hyperparams, k = 5L, seed = 123L) {
+  message("  Fitting RSF: ", label)
+
+  # k-fold OOF concordance on the shared evaluation pool (same rows/folds as Cox)
+  eval_df <- eval_pool %>%
+    dplyr::select(all_of(terms), duration, sold) %>%
+    mutate(across(where(is.factor), droplevels))
+  n_eval     <- nrow(eval_df)
+  eval_folds <- make_folds(n_eval, k, seed)
+  message("    OOF concordance (k=", k, ", eval n=", n_eval, ") mtry=", hyperparams$mtry,
+          " min.node.size=", hyperparams$min.node.size, " trees=", hyperparams$num.trees, " ", Sys.time())
+
+  fold_conc <- numeric(k)
+  for (fold in seq_len(k)) {
+    tr <- eval_df[eval_folds != fold, ]
+    te <- eval_df[eval_folds == fold, ]
+    fit_fold <- ranger(
+      Surv(duration, sold) ~ .,
+      data          = tr,
+      num.trees     = hyperparams$num.trees,
+      mtry          = hyperparams$mtry,
+      min.node.size = hyperparams$min.node.size,
+      splitrule     = "logrank",
+      write.forest  = TRUE,
+      num.threads   = N_THREADS,
+      verbose       = FALSE
+    )
+    risk <- rsf_risk_score(fit_fold, te)
+    conc <- concordance(Surv(te$duration, te$sold) ~ risk)$concordance
+    fold_conc[fold] <- max(conc, 1 - conc)
+    message("    fold ", fold, "/", k, " concordance=", round(fold_conc[fold], 4))
+    rm(fit_fold, tr, te, risk); invisible(gc(FALSE))
+  }
+  conc_cv <- mean(fold_conc)
+  conc_se <- sd(fold_conc) / sqrt(k)
+
+  # Single fit on the full eval_pool (not the full 512,965-row population --
+  # empirically, one 5-fold refit at these tuned hyperparameters already
+  # takes ~1 hour on the 60k pool alone; a full-population refit at the same
+  # cost-per-row would take multiple hours and was not tractable in-session)
+  # for the `concordance` (OOB) column and permutation importance.
+  message("    Eval-pool fit (n=", n_eval, ") for OOB concordance/importance ", Sys.time())
+  full_fit <- ranger(
+    Surv(duration, sold) ~ .,
+    data          = eval_df,
+    num.trees     = hyperparams$num.trees,
+    mtry          = hyperparams$mtry,
+    min.node.size = hyperparams$min.node.size,
+    importance    = "permutation",
+    splitrule     = "logrank",
+    write.forest  = FALSE,
+    num.threads   = N_THREADS,
+    verbose       = FALSE
+  )
+  vi_val <- if (price_var %in% names(full_fit$variable.importance)) full_fit$variable.importance[[price_var]] else NA_real_
+
+  tibble(
+    model               = sprintf("RSF (ranger, logrank, tuned: mtry=%d, min.node.size=%d, trees=%d, eval n=%d)",
+                                   hyperparams$mtry, hyperparams$min.node.size, hyperparams$num.trees, n_eval),
+    price_var           = price_var,
+    label               = label,
+    n                   = n_eval,
+    n_events            = sum(eval_df$sold, na.rm = TRUE),
+    n_terms             = length(terms),
+    concordance         = round(1 - full_fit$prediction.error, 4),
+    concordance_cv      = round(conc_cv, 4),
+    concordance_se      = round(conc_se, 4),
+    hr                  = NA_real_,   # RSF does not assume proportional hazards
+    hr_conf_low         = NA_real_,
+    hr_conf_high        = NA_real_,
+    hr_pvalue           = NA_real_,
+    vi_price_var        = vi_val,
+    ph_pval             = NA_real_,
+    ph_global           = NA_real_,
+    tuned_mtry          = hyperparams$mtry,
+    tuned_min_node_size = hyperparams$min.node.size,
+    tuned_num_trees     = hyperparams$num.trees
+  )
+}
+
+# Fixed 60,000-row evaluation pool shared by ALL FOUR scenarios' concordance_cv.
+eval_pool <- make_eval_pool(baseline_df, n_eval = 6e4, seed = 123)
+message("eval_pool n=", nrow(eval_pool))
 
 # --- (A) Cox with price_diff -------------------------------------------------
 message("Scenario A: Cox + price_diff")
 terms_a <- select_cox_terms(baseline_df)
-result_a <- fit_cox(baseline_df, terms_a, "price_diff", "Cox with price_diff (baseline)")
+result_a <- fit_cox(baseline_df, eval_pool, terms_a, "price_diff", "Cox with price_diff (baseline)")
 
 # --- (B) Cox with offer_price only (exclude price_diff) ----------------------
 message("Scenario B: Cox + offer_price (no ratio)")
@@ -167,19 +322,47 @@ terms_b <- select_cox_terms(baseline_df, exclude_vars = "price_diff")
 # Force offer_price in if LASSO dropped it (price_diff excluded => its role must
 # be carried by offer_price)
 if (!"offer_price" %in% terms_b) terms_b <- c(terms_b, "offer_price")
-result_b <- fit_cox(baseline_df, terms_b, "offer_price", "Cox with offer_price only (no ratio)")
+result_b <- fit_cox(baseline_df, eval_pool, terms_b, "offer_price", "Cox with offer_price only (no ratio)")
+
+# --- RSF hyperparameter tuning -------------------------------------------------
+# Tuned once, on scenario A's terms/price_diff (the main published
+# specification). For scenario B/D's larger term set, mtry is re-derived by
+# applying the same tuned mtry_frac rather than re-running the full grid
+# search a second time (the two term sets overlap almost completely).
+message("Tuning RSF hyperparameters (scenario A terms)")
+rsf_tune_a <- tune_rsf_hyperparams(baseline_df, terms_a, "price_diff")
+
+# Full grid results (mtry/min.node.size/num.trees x mean CV concordance),
+# analogous to Figure 5's Cox LASSO lambda-vs-CV-concordance curve, for
+# reporting the RSF tuning process in the paper.
+write_csv(
+  rsf_tune_a$tuning_grid %>% arrange(desc(mean_concordance)),
+  "robustness_data/15_rsf_tuning_grid.csv"
+)
+
+hyperparams_a <- list(
+  mtry          = rsf_tune_a$mtry,
+  min.node.size = rsf_tune_a$min.node.size,
+  num.trees     = rsf_tune_a$num.trees
+)
+hyperparams_b <- list(
+  mtry          = max(1L, round(rsf_tune_a$mtry_frac * length(terms_b))),
+  min.node.size = rsf_tune_a$min.node.size,
+  num.trees     = rsf_tune_a$num.trees
+)
 
 # --- (C) RSF with price_diff -------------------------------------------------
 message("Scenario C: RSF + price_diff")
-result_c <- fit_rsf(baseline_df, terms_a, "price_diff", "RSF with price_diff")
+result_c <- fit_rsf(baseline_df, eval_pool, terms_a, "price_diff", "RSF with price_diff", hyperparams_a)
 
 # --- (D) RSF with offer_price only -------------------------------------------
 message("Scenario D: RSF + offer_price (no ratio)")
-result_d <- fit_rsf(baseline_df, terms_b, "offer_price", "RSF with offer_price only")
+result_d <- fit_rsf(baseline_df, eval_pool, terms_b, "offer_price", "RSF with offer_price only", hyperparams_b)
 
 comparison_df <- bind_rows(result_a, result_b, result_c, result_d) %>%
   dplyr::select(model, price_var, label, n, n_events, n_terms, concordance, concordance_cv,
-                hr, hr_conf_low, hr_conf_high, hr_pvalue, vi_price_var, ph_pval, ph_global)
+                concordance_se, hr, hr_conf_low, hr_conf_high, hr_pvalue, vi_price_var,
+                ph_pval, ph_global, tuned_mtry, tuned_min_node_size, tuned_num_trees)
 
 print(comparison_df)
 
@@ -197,22 +380,44 @@ write_lines(
     "(A) Cox + price_diff: published baseline. LASSO term selection, unregularized coxph() refit.",
     "(B) Cox + offer_price: price_diff excluded from LASSO candidates; offer_price forced in.",
     "    Tests whether the ML fair-price ratio adds information over raw asking price in Cox.",
-    "(C) RSF + price_diff: same LASSO-selected features as (A), ranger with logrank split rule,",
-    "    500 trees, OOB concordance = 1 - prediction.error.",
-    "(D) RSF + offer_price: same features as (B), ranger setup identical to (C).",
-    "    Tests whether the ratio adds information in a non-parametric model.",
+    sprintf(
+      "(C) RSF + price_diff: same LASSO-selected features as (A), ranger with logrank split rule, tuned mtry=%d, min.node.size=%d, %d trees.",
+      hyperparams_a$mtry, hyperparams_a$min.node.size, hyperparams_a$num.trees
+    ),
+    sprintf(
+      "(D) RSF + offer_price: same features as (B), tuned mtry=%d, min.node.size=%d, %d trees.",
+      hyperparams_b$mtry, hyperparams_b$min.node.size, hyperparams_b$num.trees
+    ),
     "",
-    "For RSF: hr column contains the partial-dependence pseudo-HR (see header comment).",
-    "RSF does not assume proportional hazards, so this pseudo-HR is a marginal average",
-    "at the median event time, not a proportionality constant. It is comparable in",
-    "direction and magnitude to the Cox HR but should be interpreted as an average",
-    "effect rather than a constant multiplicative shift in hazard.",
-    "vi_price_var = permutation importance of the price variable.",
+    "RSF tuning: mtry (as a fraction of available terms), min.node.size, and num.trees were",
+    "selected by a small grid (2 mtry fractions x 2 min.node.size x 2 num.trees = 8 combos)",
+    "searched via 3-fold CV concordance on a 15,000-row subsample (tune_rsf_hyperparams()),",
+    "mirroring the subsample-then-refit pattern already used for the Cox LASSO tuning step.",
+    "This replaces the previous untuned ranger() defaults with an ad hoc 50-tree count.",
     "",
-    "Interpretation: if (A) concordance > (B), the ML ratio improves discriminability.",
-    "If (C)/(D) pseudo-HR direction matches (A)/(B), Cox and RSF agree on the sign",
-    "of the price effect. Concordance comparison shows whether RSF gains from",
-    "relaxing the proportional hazards assumption."
+    "Comparability: concordance_cv for both Cox and RSF is a genuine k-fold (k=5) out-of-fold",
+    "concordance, refit per fold, scored on the held-out fold, computed on a SHARED 60,000-row",
+    "evaluation pool (eval_pool) with IDENTICAL row membership and fold assignment across all",
+    "four scenarios. Fitting RSF's k-fold refits on the full 512,965-row population was tried",
+    "and found computationally prohibitive (a single 300-tree/70-term/40k-row fit already takes",
+    "roughly 5 minutes; a full-population single fit at the tuned hyperparameters was found to",
+    "take well over an hour and was also dropped for the same reason). Cox's `concordance`",
+    "column is the apparent concordance from a single fit on the FULL 512,965-row population",
+    "(fast for coxph); RSF's `concordance`/`vi_price_var` come from a single fit (OOB",
+    "concordance, permutation importance) on the same 60,000-row eval_pool used for",
+    "concordance_cv, not the full population -- noted here as a deliberate asymmetry driven by",
+    "RSF's cost at this scale, not a methodological oversight. Previously RSF's concordance_cv",
+    "was just ranger's single-fit OOB error -- a different resampling mechanism from Cox's",
+    "k-fold OOF; concordance_se (per-fold standard error) is now reported for both models under",
+    "the identical shared-pool protocol.",
+    "",
+    "For RSF: hr is NA (RSF does not assume proportional hazards, so no single HR applies).",
+    "vi_price_var = permutation importance of the price variable from the eval_pool (n=60,000)",
+    "fit at the tuned hyperparameters.",
+    "",
+    "Interpretation: if (A) concordance_cv > (B), the ML ratio improves discriminability.",
+    "Concordance comparison shows whether RSF gains from relaxing the proportional hazards",
+    "assumption, now under a tuning and resampling protocol comparable to the Cox benchmark."
   ),
   "robustness_data/15_cox_price_vs_ratio_rsf_note.txt"
 )

@@ -7,6 +7,13 @@ library(ranger)
 # Matches the article's trimming approach: removes the 5% most extreme
 # underpriced and overpriced observations. Tests whether the price effect
 # is stable after removing tail observations with potentially different dynamics.
+#
+# RSF hyperparameters (mtry, min.node.size, num.trees) are NOT re-tuned here.
+# range_df is a subset of the same baseline_df tuned in
+# robustness/15_cox_price_vs_ratio_rsf.R, so R2 reuses the mtry fraction,
+# min.node.size and num.trees selected there for the "RSF with price_diff"
+# scenario, rescaling mtry to this script's (slightly smaller) term set
+# rather than re-running the expensive grid search a second time.
 
 message("Loading data ", Sys.time())
 load("data/surv_raw_df.RData")
@@ -109,37 +116,60 @@ result_r1 <- tibble(
 )
 message("R1 done")
 
-# ── R2: RSF (full range_df — no subsampling) ──────────────────────────────────
-message("R2: fitting RSF on 5-95pct range (full n=", nrow(range_df), ") ", Sys.time())
+# ── R2: RSF (subsampled, tuned hyperparameters reused from script 15) ────────
+message("R2: reusing tuned RSF hyperparameters from script 15 ", Sys.time())
+tuned_15 <- read_csv("robustness_data/15_cox_price_vs_ratio_rsf.csv", show_col_types = FALSE) %>%
+  filter(str_detect(label, "RSF with price_diff"))
+stopifnot(nrow(tuned_15) == 1)
+mtry_frac_15  <- tuned_15$tuned_mtry / tuned_15$n_terms
+min_node_15   <- tuned_15$tuned_min_node_size
+num_trees_15  <- tuned_15$tuned_num_trees
+mtry_r2       <- max(1L, round(mtry_frac_15 * length(terms_r)))
+message("  reused: mtry=", mtry_r2, " (frac=", round(mtry_frac_15, 3), "), min.node.size=", min_node_15,
+        ", num.trees=", num_trees_15)
+
+# A single ranger fit at these tuned hyperparameters (mtry ~20-30, 200 trees,
+# logrank) on the full range_df (~460k rows) was empirically found to take
+# upwards of 10 hours -- intractable in-session. R2 instead fits on a random
+# subsample, matching the evaluation-pool size used in script 15 (n=60,000),
+# for consistency and tractability.
+N_EVAL_R2 <- 6e4
 set.seed(123)
 rsf_design_r <- range_df %>%
+  sample_n(min(N_EVAL_R2, nrow(.))) %>%
   dplyr::select(all_of(terms_r), duration, sold) %>%
   mutate(across(where(is.factor), droplevels))
+message("R2: fitting RSF on 5-95pct range (subsample n=", nrow(rsf_design_r), " of ", nrow(range_df), ") ", Sys.time())
 
 rsf_r <- ranger(
   Surv(duration, sold) ~ .,
-  data         = rsf_design_r,
-  num.trees    = 100L,
-  num.threads  = parallel::detectCores(),
-  importance   = "none",
-  splitrule    = "logrank",
-  write.forest = FALSE,
-  verbose      = FALSE
+  data          = rsf_design_r,
+  num.trees     = num_trees_15,
+  mtry          = mtry_r2,
+  min.node.size = min_node_15,
+  num.threads   = min(8L, parallel::detectCores()),
+  importance    = "none",
+  splitrule     = "logrank",
+  write.forest  = FALSE,
+  verbose       = FALSE
 )
 message("  OOB concordance=", round(1 - rsf_r$prediction.error, 4))
 
 result_r2 <- tibble(
-  scenario       = "RSF price_diff 5-95pct",
-  model          = "RSF",
-  price_var      = "price_diff",
-  n              = nrow(range_df),
-  n_events       = sum(range_df$sold),
-  n_terms        = length(terms_r),
-  concordance    = round(1 - rsf_r$prediction.error, 4),
-  concordance_cv = round(1 - rsf_r$prediction.error, 4),
-  hr_per_1sd     = NA_real_,
-  ph_pval        = NA_real_,
-  ph_global      = NA_real_
+  scenario            = "RSF price_diff 5-95pct",
+  model               = "RSF",
+  price_var           = "price_diff",
+  n                   = nrow(rsf_design_r),
+  n_events            = sum(rsf_design_r$sold),
+  n_terms             = length(terms_r),
+  concordance         = round(1 - rsf_r$prediction.error, 4),
+  concordance_cv      = round(1 - rsf_r$prediction.error, 4),
+  hr_per_1sd          = NA_real_,
+  ph_pval             = NA_real_,
+  ph_global           = NA_real_,
+  tuned_mtry          = mtry_r2,
+  tuned_min_node_size = min_node_15,
+  tuned_num_trees     = num_trees_15
 )
 message("R2 done")
 
