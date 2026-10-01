@@ -51,6 +51,11 @@ runtime/
 # LaTeX build artifacts
 *.synctex.gz
 *.bbl
+*.aux
+*.out
+*.blg
+*.fdb_latexmk
+*.fls
 
 # LLM Wiki vault (never commit upstream per CLAUDE.md; symlink on this machine)
 *-vault
@@ -61,4 +66,5 @@ bmc_*.pdf
 
 
 
-
+CONTEXT.md
+.vscode/settings.json

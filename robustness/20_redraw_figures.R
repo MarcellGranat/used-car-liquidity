@@ -1,7 +1,7 @@
 library(tidyverse)
 library(survival)
 library(glmnet)
-library(ranger)
+library(aorsf)
 
 # Load only the project's established NiceName() translation function. The
 # utility file also attaches optional plotting packages, so evaluate just the
@@ -207,24 +207,24 @@ vehicle_grid_s1 <- make_full_vehicle_grid(reference_df, trim_grid) %>%
   standardise_newdata(baseline_df, terms_s1)
 vehicle_grid_r2 <- make_vehicle_grid(reference_df, terms_r1, trim_grid)
 
-message("Fitting full-sample R2 RSF for Figure 7 ", Sys.time())
-rsf_threads <- 8L
-rsf_r2_path <- "robustness_data/fig7_r2_full_forest.rds"
-if (file.exists(rsf_r2_path)) {
-  message("Loading saved R2 forest ", Sys.time())
-  rsf_r2 <- readRDS(rsf_r2_path)
-} else {
-  rsf_r2 <- ranger(
-    Surv(duration, sold) ~ .,
-    data = range_df %>% dplyr::select(all_of(terms_r1), duration, sold) %>%
-      mutate(across(where(is.factor), droplevels)),
-    num.trees = 100L, num.threads = rsf_threads,
-    importance = "none", splitrule = "logrank", write.forest = TRUE,
-    verbose = FALSE
-  )
-  saveRDS(rsf_r2, rsf_r2_path)
-}
-message("R2 RSF fitted; OOB concordance=", round(1 - rsf_r2$prediction.error, 4))
+# R2's RSF forest is reused from robustness/23_rsf_range_full_fit.R rather
+# than refit here: an aorsf (oblique RSF) fit on the FULL range_df (~434,512
+# rows after the duration>0 filter aorsf requires), at hyperparameters tuned
+# directly on that full sample (robustness/25_aorsf_range_full_population_tuning.R).
+# Previously this fit used ranger on only a 60,000-row subsample of range_df
+# (full-sample ranger fits were intractable/OOM-prone at this n -- see
+# robustness/22_rsf_full_population_fit.R's repeated OOM history) -- switching
+# to aorsf makes a genuine full-sample fit (and thus full-sample predictions
+# for this figure) tractable. See script 23 for the engine/tuning rationale.
+rsf_r2_path       <- "robustness_data/23_rsf_range_full_forest.rds"
+rsf_r2_terms_path <- "robustness_data/23_rsf_range_full_forest_terms.rds"
+stopifnot(file.exists(rsf_r2_path), file.exists(rsf_r2_terms_path))
+message("Loading R2 aorsf forest from script 23 ", Sys.time())
+rsf_r2       <- readRDS(rsf_r2_path)
+terms_r2_fit <- readRDS(rsf_r2_terms_path)
+stopifnot(identical(sort(terms_r2_fit), sort(terms_r1)))
+message("R2 RSF (aorsf) loaded; OOB concordance=",
+        round(rsf_r2$eval_oobag$stat_values[length(rsf_r2$eval_oobag$stat_values)], 4))
 
 t_grid <- 0:300
 cox_baseline <- basehaz(cox_r1, centered = FALSE)
@@ -234,12 +234,26 @@ cox_survival <- vapply(seq_along(trim_grid), function(j) {
   h0 <- stepfun(cox_baseline$time, c(0, cox_baseline$hazard))(t_grid)
   rowMeans(exp(-outer(h0, exp(lp))))
 }, numeric(length(t_grid)))
-r2_pred <- predict(rsf_r2, data = vehicle_grid_r2)
+# aorsf's predict(pred_type="surv", pred_horizon=t_grid) returns survival
+# probabilities evaluated directly at t_grid (one row per observation, one
+# column per horizon) -- no stepfun interpolation needed, unlike ranger's
+# predict() (which returns a per-observation unique-death-times grid).
+# aorsf's forest (script 23) was trained with logical columns converted to
+# factor (aorsf doesn't accept logical predictors) and factor levels dropped
+# to those actually observed in range_df (duration>0) -- new_data must match
+# both the type and the exact level set, or predict() errors on unseen levels.
+range_df_fct_ref <- range_df %>%
+  filter(duration > 0) %>%
+  dplyr::select(all_of(terms_r1)) %>%
+  mutate(across(where(is.factor), droplevels)) %>%
+  mutate(across(where(is.logical), as.factor))
+vehicle_grid_r2_aorsf <- vehicle_grid_r2 %>%
+  mutate(across(where(is.logical), as.factor)) %>%
+  mutate(across(where(is.factor), ~ factor(as.character(.x), levels = levels(range_df_fct_ref[[cur_column()]]))))
+r2_pred_mat <- predict(rsf_r2, new_data = vehicle_grid_r2_aorsf, pred_type = "surv", pred_horizon = t_grid)
 surv_mat_r2 <- vapply(seq_along(trim_grid), function(j) {
   rows <- seq(j, nrow(vehicle_grid_r2), by = length(trim_grid))
-  rowMeans(vapply(rows, function(i) {
-    stepfun(r2_pred$unique.death.times, c(1, r2_pred$survival[i, ]))(t_grid)
-  }, numeric(length(t_grid))))
+  colMeans(r2_pred_mat[rows, , drop = FALSE])
 }, numeric(length(t_grid)))
 median_from_survival <- function(survival_matrix) {
   apply(survival_matrix, 2, function(survival_curve) {

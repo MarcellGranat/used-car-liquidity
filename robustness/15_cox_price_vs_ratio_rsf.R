@@ -48,6 +48,28 @@ message("Data loaded ", Sys.time())
 
 NON_PREDICTOR_COLS <- c("id", "date_start", "date_end", "duration", "sold")
 N_THREADS <- min(8L, parallel::detectCores())
+COX_TUNE_N <- 1e4   # Cox LASSO CV subsample size (unchanged from the published pipeline)
+RSF_TUNE_N <- 1e5   # RSF grid-search subsample size. Runtime scales roughly
+                    # quadratically in this value (benchmarked: n=15k -> ~2min
+                    # total grid runtime, n=100k -> ~2.5h); see
+                    # robustness_data/15_tuning_runtime_log.csv for the
+                    # sample-size/runtime tradeoff actually observed on each run.
+
+# Append one row per tuning run to a shared runtime log, so bumping
+# RSF_TUNE_N/COX_TUNE_N again later doesn't lose the record of previous runs.
+log_tuning_runtime <- function(model, label, sample_size, n_combos, runtime_sec, best_concordance) {
+  log_path <- "robustness_data/15_tuning_runtime_log.csv"
+  row <- tibble(
+    timestamp        = as.character(Sys.time()),
+    model            = model,
+    label            = label,
+    sample_size      = sample_size,
+    n_combos         = n_combos,
+    runtime_sec      = round(runtime_sec, 2),
+    best_concordance = round(best_concordance, 4)
+  )
+  write_csv(row, log_path, append = file.exists(log_path))
+}
 
 # Right-censored baseline (C2): sold population + censored population.
 # Consistent with the methodological decision that C2 is the base specification.
@@ -101,8 +123,11 @@ oos_concordance_cox <- function(eval_df, terms, k = 5L, seed = 123L) {
   )
 }
 
-# Helper: LASSO term selection (same as published pipeline)
-select_cox_terms <- function(.data, exclude_vars = character(0), seed = 123, n_cv = 1e4) {
+# Helper: LASSO term selection (same as published pipeline). When `label` is
+# given, also saves the full lambda-path CV concordance (glmnet's own tuning
+# grid, one row per lambda tried) and logs runtime -- the Cox analogue of
+# tune_rsf_hyperparams()'s grid output below.
+select_cox_terms <- function(.data, exclude_vars = character(0), seed = 123, n_cv = COX_TUNE_N, label = NULL) {
   set.seed(seed)
   feat_cols <- setdiff(names(.data), c(NON_PREDICTOR_COLS, exclude_vars))
   cv_df <- .data %>% filter(duration > 0) %>% sample_n(min(n_cv, nrow(.)))
@@ -110,7 +135,19 @@ select_cox_terms <- function(.data, exclude_vars = character(0), seed = 123, n_c
     recipes::recipe() %>% recipes::step_dummy(recipes::all_nominal()) %>%
     recipes::prep() %>% recipes::juice() %>% as.matrix()
   y_cv <- cv_df %>% transmute(time = duration, status = sold) %>% as.matrix()
+  t0 <- Sys.time()
   cvfit <- cv.glmnet(x_cv, y_cv, family = "cox", type.measure = "C")
+  cv_runtime_sec <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  if (!is.null(label)) {
+    write_csv(
+      tibble(lambda = cvfit$lambda, concordance = cvfit$cvm,
+             concordance_sd = cvfit$cvsd, n_nonzero_terms = cvfit$nzero),
+      sprintf("robustness_data/15_cox_tuning_path_%s_n%d.csv", label, n_cv)
+    )
+    log_tuning_runtime(model = "Cox", label = label, sample_size = n_cv,
+                        n_combos = length(cvfit$lambda), runtime_sec = cv_runtime_sec,
+                        best_concordance = max(cvfit$cvm))
+  }
   x <- .data %>% filter(duration > 0) %>% dplyr::select(all_of(feat_cols))
   y <- .data %>% filter(duration > 0) %>% transmute(time = duration, status = sold) %>% as.matrix()
   fit_1se <- glmnet(x, y, family = "cox", lambda = cvfit$lambda.1se)
@@ -166,7 +203,7 @@ rsf_risk_score <- function(fit, newdata) {
 # Small grid over mtry (as a fraction of available terms), min.node.size, and
 # num.trees, selected by k-fold CV concordance on a subsample -- as suggested
 # by the reviewer, giving RSF comparable tuning rigor to the Cox LASSO step.
-tune_rsf_hyperparams <- function(.data, terms, price_var, seed = 123, n_tune = 1.5e4, k = 3L) {
+tune_rsf_hyperparams <- function(.data, terms, price_var, seed = 123, n_tune = RSF_TUNE_N, k = 3L) {
   message("  Tuning RSF hyperparameters for ", price_var, " via grid + ", k, "-fold CV (subsample n=", n_tune, ") ", Sys.time())
   set.seed(seed)
   design_df <- .data %>%
@@ -186,9 +223,11 @@ tune_rsf_hyperparams <- function(.data, terms, price_var, seed = 123, n_tune = 1
   n     <- nrow(design_df)
   folds <- make_folds(n, k, seed)
 
-  grid$mean_concordance <- map_dbl(seq_len(nrow(grid)), function(i) {
+  tune_t0 <- Sys.time()
+  grid_results <- map_dfr(seq_len(nrow(grid)), function(i) {
     message("    grid ", i, "/", nrow(grid), ": mtry=", grid$mtry[i],
             " min.node.size=", grid$min.node.size[i], " num.trees=", grid$num.trees[i], " ", Sys.time())
+    combo_t0  <- Sys.time()
     fold_conc <- numeric(k)
     for (fold in seq_len(k)) {
       tr <- design_df[folds != fold, ]
@@ -209,13 +248,32 @@ tune_rsf_hyperparams <- function(.data, terms, price_var, seed = 123, n_tune = 1
       fold_conc[fold] <- max(conc, 1 - conc)
       rm(fit_fold, tr, te, risk); invisible(gc(FALSE))
     }
-    mean(fold_conc)
+    combo_runtime_sec <- as.numeric(difftime(Sys.time(), combo_t0, units = "secs"))
+    message("      combo ", i, " mean_concordance=", round(mean(fold_conc), 4),
+            " runtime=", round(combo_runtime_sec, 1), "s")
+    tibble(mean_concordance = mean(fold_conc), runtime_sec = combo_runtime_sec)
   })
+  tune_runtime_sec <- as.numeric(difftime(Sys.time(), tune_t0, units = "secs"))
+
+  grid <- bind_cols(grid, grid_results)
 
   best <- grid %>% arrange(desc(mean_concordance), num.trees, mtry) %>% slice(1)
   message("    Best RSF hyperparameters for ", price_var, ": mtry=", best$mtry,
           " (frac=", round(best$mtry_frac, 3), "), min.node.size=", best$min.node.size,
-          ", num.trees=", best$num.trees, ", CV concordance=", round(best$mean_concordance, 4))
+          ", num.trees=", best$num.trees, ", CV concordance=", round(best$mean_concordance, 4),
+          "; total tuning runtime=", round(tune_runtime_sec, 1), "s")
+
+  # Per-combination concordance AND runtime, filename tagged with the
+  # subsample size so a later re-run at a larger n_tune doesn't overwrite
+  # this one -- both are kept, and both can be cross-referenced in
+  # robustness_data/15_tuning_runtime_log.csv.
+  write_csv(
+    grid %>% arrange(desc(mean_concordance)),
+    sprintf("robustness_data/15_rsf_tuning_grid_%s_n%d.csv", price_var, n_tune)
+  )
+  log_tuning_runtime(model = "RSF", label = price_var, sample_size = n_tune,
+                      n_combos = nrow(grid), runtime_sec = tune_runtime_sec,
+                      best_concordance = best$mean_concordance)
 
   list(
     mtry          = best$mtry,
@@ -312,13 +370,13 @@ message("eval_pool n=", nrow(eval_pool))
 
 # --- (A) Cox with price_diff -------------------------------------------------
 message("Scenario A: Cox + price_diff")
-terms_a <- select_cox_terms(baseline_df)
+terms_a <- select_cox_terms(baseline_df, label = "price_diff")
 result_a <- fit_cox(baseline_df, eval_pool, terms_a, "price_diff", "Cox with price_diff (baseline)")
 
 # --- (B) Cox with offer_price only (exclude price_diff) ----------------------
 message("Scenario B: Cox + offer_price (no ratio)")
 # price_diff is excluded from candidate features; offer_price is still in the data
-terms_b <- select_cox_terms(baseline_df, exclude_vars = "price_diff")
+terms_b <- select_cox_terms(baseline_df, exclude_vars = "price_diff", label = "offer_price")
 # Force offer_price in if LASSO dropped it (price_diff excluded => its role must
 # be carried by offer_price)
 if (!"offer_price" %in% terms_b) terms_b <- c(terms_b, "offer_price")
@@ -329,16 +387,11 @@ result_b <- fit_cox(baseline_df, eval_pool, terms_b, "offer_price", "Cox with of
 # specification). For scenario B/D's larger term set, mtry is re-derived by
 # applying the same tuned mtry_frac rather than re-running the full grid
 # search a second time (the two term sets overlap almost completely).
-message("Tuning RSF hyperparameters (scenario A terms)")
+message("Tuning RSF hyperparameters (scenario A terms, n_tune=", RSF_TUNE_N, ")")
 rsf_tune_a <- tune_rsf_hyperparams(baseline_df, terms_a, "price_diff")
-
-# Full grid results (mtry/min.node.size/num.trees x mean CV concordance),
-# analogous to Figure 5's Cox LASSO lambda-vs-CV-concordance curve, for
-# reporting the RSF tuning process in the paper.
-write_csv(
-  rsf_tune_a$tuning_grid %>% arrange(desc(mean_concordance)),
-  "robustness_data/15_rsf_tuning_grid.csv"
-)
+# Per-combination concordance + runtime already written inside
+# tune_rsf_hyperparams() to robustness_data/15_rsf_tuning_grid_price_diff_n<N>.csv
+# (analogous to Figure 5's Cox LASSO lambda-vs-CV-concordance curve).
 
 hyperparams_a <- list(
   mtry          = rsf_tune_a$mtry,
@@ -391,9 +444,25 @@ write_lines(
     "",
     "RSF tuning: mtry (as a fraction of available terms), min.node.size, and num.trees were",
     "selected by a small grid (2 mtry fractions x 2 min.node.size x 2 num.trees = 8 combos)",
-    "searched via 3-fold CV concordance on a 15,000-row subsample (tune_rsf_hyperparams()),",
+    sprintf(
+      "searched via 3-fold CV concordance on a %s-row subsample (tune_rsf_hyperparams()),",
+      format(RSF_TUNE_N, big.mark = ",", scientific = FALSE)
+    ),
     "mirroring the subsample-then-refit pattern already used for the Cox LASSO tuning step.",
     "This replaces the previous untuned ranger() defaults with an ad hoc 50-tree count.",
+    "",
+    "Per-hyperparameter-combination concordance and wall-clock runtime for both models are",
+    "saved to disk, with the tuning subsample size baked into the filename so re-running at a",
+    "larger/smaller size does not overwrite earlier results:",
+    "  - RSF: robustness_data/15_rsf_tuning_grid_<price_var>_n<N>.csv",
+    "    (mtry_frac, min.node.size, num.trees, mtry, mean_concordance, runtime_sec per combo)",
+    "  - Cox: robustness_data/15_cox_tuning_path_<price_var>_n<N>.csv",
+    "    (lambda, concordance, concordance_sd, n_nonzero_terms per lambda -- glmnet's own",
+    "    internal tuning grid, the Cox analogue of RSF's hyperparameter grid)",
+    "  - Both models additionally append one summary row per tuning run to",
+    "    robustness_data/15_tuning_runtime_log.csv (timestamp, model, label, sample_size,",
+    "    n_combos, runtime_sec, best_concordance), so the sample-size/runtime tradeoff across",
+    "    repeated runs at different subsample sizes stays visible in one place.",
     "",
     "Comparability: concordance_cv for both Cox and RSF is a genuine k-fold (k=5) out-of-fold",
     "concordance, refit per fold, scored on the held-out fold, computed on a SHARED 60,000-row",
