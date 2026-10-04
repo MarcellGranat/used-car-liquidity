@@ -149,7 +149,7 @@ NiceName <- function(x, .rmTRUE = TRUE, as_sentence  = TRUE) {
     x == "keramia_fektarcsak" ~ x,
     x == "toloajto" ~ x,
     x == "terdlegzsak" ~ x,
-    x == "kiegeszito_fenyszoro" ~ "addtitional headlight",
+    x == "kiegeszito_fenyszoro" ~ "additional headlight",
     x == "memoriakartya_olvaso" ~ x,
     x == "erosito_kimenet" ~ "amplifier output",
     x == "mikrofon_bemenet" ~ x,
