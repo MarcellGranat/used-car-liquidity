@@ -307,7 +307,7 @@ As supply prices generally increased in the market (see Table \ref{table:offer})
 
 \subsection{Survival analysis} \label{surv}
 
-After \textcolor{black}{predicting the prices of cars} by supervised learning, we computed the price-to-value ratios, which---along with several car characteristics---can be used to estimate selling times by the Cox proportional hazards model with LASSO regularization. As tuning the penalty hyperparameter $\lambda$ by $k$-fold cross-validation is a computationally demanding process, we only used a random sample of 10,000 observations for \textcolor{black}{this purpose}, but later estimated the best Cox model on all observations. After variable selection, we fitted the unregularized Cox model with the terms selected by LASSO. \textcolor{black}{As an alternative, we also trained a more flexible RSF model. To give the RSF comparable tuning rigor to the Cox LASSO step, its hyperparameters (mtry, minimum node size, and number of trees) were selected via a small grid (two candidate values for each hyperparameter) evaluated by out-of-bag concordance from single fits on the complete analysis sample, using the oblique random-survival-forest implementation in the \texttt{aorsf} package; the axis-aligned \texttt{ranger} implementation used for the grid search itself could not complete full-sample fits at these settings on available hardware. The best-performing configuration was mtry=8, minimum node size=20, and 200 trees for the price-to-value specification (full-sample out-of-bag concordance 0.673) and mtry=9, minimum node size=20, and 200 trees for the raw-offer-price specification (full-sample out-of-bag concordance 0.662; three of the eight candidate configurations for this specification could not be fit within available memory and are omitted).\footnote{\textcolor{black}{All three omitted configurations used 200 trees; every other 200-tree configuration for the raw-offer-price specification (which has more candidate predictors than the price-to-value specification) also failed to fit except the one with the smallest mtry and largest minimum node size, while 200-tree configurations never failed for the price-to-value specification. This pattern suggests that tree count interacts with the number of candidate predictors in determining memory requirements, rather than either factor alone determining whether a configuration is feasible.}} The Cox and RSF concordance indices reported in Table~\ref{tab:robustness_summary} are both computed as five-fold out-of-fold concordance on an identical, shared 60,000-observation evaluation sample and fold partition, with the RSF refit at these tuned hyperparameters, so the two model classes are evaluated under the same resampling protocol. Additionally, as a sensitivity analysis, we reestimated both models after removing the bottom and top 5--5\% of price-to-value ratios (i.e., heavily under- or overpriced cars), and using the raw offer price instead of the price-to-value ratio.}
+After \textcolor{black}{predicting the prices of cars} by supervised learning, we computed the price-to-value ratios, which---along with several car characteristics---can be used to estimate selling times by the Cox proportional hazards model with LASSO regularization. As tuning the penalty hyperparameter $\lambda$ by $k$-fold cross-validation is a computationally demanding process, we only used a random sample of 10,000 observations for \textcolor{black}{this purpose}, but later estimated the best Cox model on all observations. After variable selection, we fitted the unregularized Cox model with the terms selected by LASSO. \textcolor{black}{As an alternative, we also trained a more flexible RSF model. To give the RSF comparable tuning rigor to the Cox LASSO step, its hyperparameters (mtry, minimum node size, and number of trees) were selected via a small grid (two candidate values for each hyperparameter) evaluated by out-of-bag concordance from single fits on the complete analysis sample, using the oblique random-survival-forest implementation in the \texttt{aorsf} package; the axis-aligned \texttt{ranger} implementation used for the grid search itself could not complete full-sample fits at these settings on available hardware. The best-performing configuration was mtry=8, minimum node size=20, and 200 trees for the price-to-value specification (full-sample out-of-bag concordance 0.673) and mtry=9, minimum node size=20, and 200 trees for the raw-offer-price specification (full-sample out-of-bag concordance 0.662; three of the eight candidate configurations for this specification could not be fit within available memory and are omitted). The full grid of tested combinations and their out-of-bag concordance is reported in Appendix~\ref{rsf_tuning}.\footnote{\textcolor{black}{All three omitted configurations used 200 trees; every other 200-tree configuration for the raw-offer-price specification (which has more candidate predictors than the price-to-value specification) also failed to fit except the one with the smallest mtry and largest minimum node size, while 200-tree configurations never failed for the price-to-value specification. This pattern suggests that tree count interacts with the number of candidate predictors in determining memory requirements, rather than either factor alone determining whether a configuration is feasible.}} The Cox and RSF concordance indices reported in Table~\ref{tab:robustness_summary} are both computed as five-fold out-of-fold concordance on an identical, shared 60,000-observation evaluation sample and fold partition, with the RSF refit at these tuned hyperparameters, so the two model classes are evaluated under the same resampling protocol. Additionally, as a sensitivity analysis, we reestimated both models after removing the bottom and top 5--5\% of price-to-value ratios (i.e., heavily under- or overpriced cars), and using the raw offer price instead of the price-to-value ratio.}
 
 {\color{black}
 The predictive performance of the survival models was evaluated independently of the train--validation--test procedure used for the supervised learning models. For the Cox specifications, LASSO variable selection was first performed on a random subsample of 10,000 observations using cross-validation with Harrell's concordance index as the selection criterion. The selected covariates were then re-estimated with an unregularized Cox proportional hazards model on the full relevant sample. For both the Cox and RSF specifications, out-of-sample concordance was assessed by five-fold cross-validation on an identical, shared 60,000-observation evaluation sample and fold partition: in each fold, the model was fitted on four fifths of this sample and evaluated on the held-out fifth, after which Harrell's concordance was computed from the pooled out-of-fold predictions (linear predictors for Cox, mortality risk scores for RSF). Evaluating both model classes on the same sample and fold partition ensures that the reported concordance values are directly comparable.
@@ -749,6 +749,46 @@ Cost Complexity & Tree Depth & Min N & Average R-Squared\\
 0.0002 & 9 & 24 & 0.8938\\
 0 & 7 & 21 & 0.8925\\
 0 & 11 & 27 & 0.892\\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Random survival forest hyperparameter tuning} \label{rsf_tuning}
+
+\begin{table}[ht]
+\caption{Full grid of random survival forest hyperparameter combinations evaluated for the price-to-value ratio specification (C1), with out-of-bag concordance from single fits on the complete analysis sample ($n=483{,}339$). The selected configuration is marked with an asterisk.}
+\centering
+\begin{tabular}{c c c c c}
+\hline
+Mtry & Min Node Size & Num Trees & OOB Concordance & Runtime (s)\\
+\hline
+8 & 20 & 200 & 0.6728* & 622\\
+23 & 20 & 200 & 0.6712 & 709\\
+8 & 3 & 200 & 0.6705 & 1443\\
+8 & 20 & 100 & 0.6693 & 433\\
+23 & 3 & 200 & 0.6684 & 1479\\
+23 & 20 & 100 & 0.6679 & 483\\
+8 & 3 & 100 & 0.6671 & 835\\
+23 & 3 & 100 & 0.6645 & 854\\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\caption{Full grid of random survival forest hyperparameter combinations evaluated for the raw-offer-price specification (C2), with out-of-bag concordance from single fits on the complete analysis sample ($n=483{,}339$). The selected configuration is marked with an asterisk; the three configurations marked ``OOM'' could not be fit within available memory on any of three retry attempts (see main text).}
+\centering
+\begin{tabular}{c c c c c}
+\hline
+Mtry & Min Node Size & Num Trees & OOB Concordance & Runtime (s)\\
+\hline
+9 & 20 & 200 & 0.6620* & 626\\
+9 & 20 & 100 & 0.6590 & 438\\
+9 & 3 & 100 & 0.6555 & 797\\
+29 & 20 & 100 & 0.6553 & 504\\
+29 & 3 & 100 & 0.6513 & 826\\
+9 & 3 & 200 & OOM & --\\
+29 & 3 & 200 & OOM & --\\
+29 & 20 & 200 & OOM & --\\
 \hline
 \end{tabular}
 \end{table}
