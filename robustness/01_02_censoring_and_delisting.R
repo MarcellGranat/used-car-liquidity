@@ -126,7 +126,12 @@ oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
 }
 
 fit_scenario <- function(.data, terms, label) {
-  design_df <- select(.data, all_of(terms), duration, sold) %>%
+  # Match codes_1/survival_model.R's main Cox model, which excludes
+  # duration==0 (same-day sales/listings, ~5.8% of rows) from the fit.
+  # Previously only the LASSO term-selection and OOS-concordance helpers
+  # filtered duration>0; the main fit silently included duration==0 rows.
+  design_df <- .data %>% filter(duration > 0) %>%
+    select(all_of(terms), duration, sold) %>%
     mutate(across(where(is.numeric) & !any_of(c("duration", "sold")), ~ as.numeric(scale(.))))
   fit <- coxph(Surv(duration, sold) ~ ., data = design_df)
   message("  OOS concordance: ", label, " ", Sys.time())

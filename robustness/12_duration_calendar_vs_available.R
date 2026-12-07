@@ -62,6 +62,9 @@ oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
 }
 
 fit_cox_scenario <- function(.data, label) {
+  # Match codes_1/survival_model.R's main Cox model, which excludes
+  # duration==0 (same-day sales/listings, ~5.8% of rows) from the fit.
+  .data <- .data %>% filter(duration > 0)
   message("  Selecting terms for: ", label)
   terms <- select_cox_terms(.data)
   message("  n_terms=", length(terms))

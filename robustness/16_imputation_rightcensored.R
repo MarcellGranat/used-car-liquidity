@@ -142,7 +142,10 @@ oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
 
 fit_price_diff_hr <- function(.data, terms, label) {
   message("  Fitting Cox: ", label)
-  design_df <- dplyr::select(.data, all_of(terms), duration, sold) %>%
+  # Match codes_1/survival_model.R's main Cox model, which excludes
+  # duration==0 (same-day sales/listings, ~5.8% of rows) from the fit.
+  design_df <- .data %>% filter(duration > 0) %>%
+    dplyr::select(all_of(terms), duration, sold) %>%
     mutate(across(where(is.numeric) & !any_of(c("duration", "sold")), ~ as.numeric(scale(.))))
   fit <- coxph(Surv(duration, sold) ~ ., data = design_df)
   message("  OOS concordance: ", label, " ", Sys.time())

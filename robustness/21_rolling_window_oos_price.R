@@ -12,13 +12,23 @@ library(glmnet)
 # (confirmed by inspecting codes/predict_price.R lines 43-61).
 #
 # This script rebuilds the price-to-value ratio (price_diff) for the SOLD
-# population using a genuinely out-of-sample scoring scheme: window m is
-# scored by an XGBoost model trained ONLY on windows 1..(m-1) (expanding
-# window), using the exact same finalized recipe/hyperparameters as the
-# published model (data/boost_tree_tune.RData, data/setup.RData). Window 1
-# has no prior data and is unavoidably scored in-sample (~1.6% of rows);
-# this is documented, not something we can fix, and is a tiny share of the
-# comparison below.
+# population using a genuinely out-of-sample scoring scheme. An earlier
+# version of this script used an expanding window (window m scored by a
+# model trained on ALL of windows 1..(m-1)), but that confounds genuine
+# out-of-sample uncertainty with inflation: later windows get scored by a
+# model whose training data is increasingly dominated by older, cheaper
+# listings, so the model systematically underpredicts later prices for
+# reasons that have nothing to do with estimation error.
+#
+# Instead, each window m is scored via 2-fold cross-fitting WITHIN that
+# window: window m's listings are randomly split in half, one XGBoost model
+# is trained on each half and scores the other half. This keeps every
+# prediction genuinely out-of-sample (no listing is ever scored by a model
+# trained on it) while keeping the training data contemporaneous with the
+# scored data, so the comparison isolates look-ahead bias without
+# introducing a new inflation-driven bias. Uses the exact same finalized
+# recipe/hyperparameters as the published model (data/boost_tree_tune.RData,
+# data/setup.RData).
 #
 # Scope: SOLD population only. The censored/active population's fair price
 # (robustness_data/censored_pop_knn_df.rds) comes from a separate mechanism
@@ -73,7 +83,7 @@ df <- combined_df %>%
 
 message("df n=", nrow(df))
 
-# --- Expanding-window out-of-sample scoring ---------------------------------
+# --- Within-window 2-fold cross-fit out-of-sample scoring -------------------
 chunked_df <- df %>%
   arrange(date) %>%
   mutate(m = row_number() %/% 9000 + 1) %>%
@@ -88,13 +98,20 @@ message("n_windows=", n_windows)
 
 baked_list <- map2(chunked_df$id, chunked_df$data, ~ bake(object = rec_prep, bind_cols(.x, .y)))
 
+set.seed(123)
 oos_pred_list <- vector("list", n_windows)
 for (i in seq_len(n_windows)) {
-  train_n <- if (i == 1) nrow(baked_list[[1]]) else sum(map_int(baked_list[1:(i - 1)], nrow))
-  message("OOS window ", i, "/", n_windows, " (train n=", train_n, ") ", Sys.time())
-  train_data <- if (i == 1) baked_list[[1]] else bind_rows(baked_list[1:(i - 1)])  # window 1: no prior data, scored in-sample
-  model <- parsnip::fit(object = wf, train_data)
-  oos_pred_list[[i]] <- predict(model, new_data = baked_list[[i]])
+  nw <- nrow(baked_list[[i]])
+  message("Window ", i, "/", n_windows, " (n=", nw, ") ", Sys.time())
+  fold  <- sample(rep(1:2, length.out = nw))
+  preds <- numeric(nw)
+  for (f in 1:2) {
+    train_data <- baked_list[[i]][fold != f, ]
+    score_data <- baked_list[[i]][fold == f, ]
+    model <- parsnip::fit(object = wf, train_data)
+    preds[fold == f] <- predict(model, new_data = score_data)$.pred
+  }
+  oos_pred_list[[i]] <- tibble(.pred = preds)
 }
 
 fair_price_oos_df <- chunked_df %>%
@@ -194,7 +211,10 @@ oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
 
 fit_price_diff_hr <- function(.data, terms, label) {
   message("  Fitting Cox: ", label)
-  design_df <- dplyr::select(.data, all_of(terms), duration, sold) %>%
+  # Match codes_1/survival_model.R's main Cox model, which excludes
+  # duration==0 (same-day sales/listings, ~5.8% of rows) from the fit.
+  design_df <- .data %>% filter(duration > 0) %>%
+    dplyr::select(all_of(terms), duration, sold) %>%
     mutate(across(where(is.numeric) & !any_of(c("duration", "sold")), ~ as.numeric(scale(.))))
   fit <- coxph(Surv(duration, sold) ~ ., data = design_df)
   message("  OOS concordance: ", label, " ", Sys.time())
@@ -225,7 +245,7 @@ if (!"price_diff" %in% cox_terms) cox_terms <- c(cox_terms, "price_diff")
 cat("Selected", length(cox_terms), "terms\n")
 
 result_in_sample <- fit_price_diff_hr(rc_in_sample_df, cox_terms, "in-sample (published baseline, recomputed here)")
-result_oos       <- fit_price_diff_hr(rc_oos_df,       cox_terms, "out-of-sample (expanding-window)")
+result_oos       <- fit_price_diff_hr(rc_oos_df,       cox_terms, "out-of-sample (within-window cross-fit)")
 
 hr_comparison <- bind_rows(result_in_sample, result_oos)
 print(hr_comparison)

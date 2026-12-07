@@ -117,7 +117,10 @@ rc_ens_df <- bind_rows(
 ) %>%
   mutate(across(where(is.character) & !any_of("id"), as.factor)) %>%
   mutate(across(where(is.factor), droplevels)) %>%
-  drop_na()
+  drop_na() %>%
+  # Match codes_1/survival_model.R's main Cox model, which excludes
+  # duration==0 (same-day sales/listings, ~5.8% of rows) from the fit.
+  filter(duration > 0)
 
 cat("Right-censored df with ensemble fair prices: n=", nrow(rc_ens_df), "\n")
 rm(surv_ens_sold_df); invisible(gc())

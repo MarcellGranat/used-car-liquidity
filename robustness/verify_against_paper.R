@@ -30,7 +30,10 @@ select_cox_terms <- function(.data, seed = 123, n_cv = 1e4) {
 
 baseline_df <- mutate(surv_raw_df, sold = TRUE) %>%
   mutate(across(where(is.factor), droplevels)) %>%
-  drop_na()
+  drop_na() %>%
+  # Match codes_1/survival_model.R's main Cox model, which excludes
+  # duration==0 (same-day sales/listings, ~5.8% of rows) from the fit.
+  filter(duration > 0)
 
 message("baseline_df n=", nrow(baseline_df))
 

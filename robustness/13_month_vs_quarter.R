@@ -238,6 +238,9 @@ oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
 
 fit_cox_rc <- function(rc_df, label) {
   message("  LASSO + Cox: ", label)
+  # Match codes_1/survival_model.R's main Cox model, which excludes
+  # duration==0 (same-day sales/listings, ~5.8% of rows) from the fit.
+  rc_df         <- rc_df %>% filter(duration > 0)
   terms         <- select_cox_terms(rc_df)
   numeric_terms <- rc_df %>% select(all_of(terms)) %>% select(where(is.numeric)) %>% names()
   design_df     <- rc_df %>%

@@ -108,7 +108,10 @@ oos_concordance_cox <- function(.data, terms, k = 5L, seed = 123L) {
 }
 
 fit_scenario <- function(.data, terms, price_diff_col, label) {
+  # Match codes_1/survival_model.R's main Cox model, which excludes
+  # duration==0 (same-day sales/listings, ~5.8% of rows) from the fit.
   prep_df <- .data %>%
+    filter(duration > 0) %>%
     mutate(price_diff = .data[[price_diff_col]]) %>%
     select(all_of(terms), duration, sold) %>%
     drop_na()

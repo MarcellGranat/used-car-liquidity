@@ -47,7 +47,11 @@ fit_1se <- glmnet(x, y, family = "cox", lambda = cvfit$lambda.1se)
 cox_design_df <- fit_1se %>%
   broom::tidy() %>%
   pull(term) %>%
-  select(.data = total_surv_df, duration, sold) %>%
+  # Match codes_1/survival_model.R's main Cox model, which excludes
+  # duration==0 (same-day sales, ~5.8% of rows) from the fit. The
+  # total_surv_df saved in data/surv_raw_df.RData is a pre-filter object
+  # and does not already exclude these rows.
+  select(.data = filter(total_surv_df, duration > 0), duration, sold) %>%
   # The manuscript states covariates are standardised in the Cox regression
   # (Section 4.3). Without it, scale disparity between covariates (offer_price
   # in the millions vs. price_diff near 1.0) makes the Schoenfeld residual

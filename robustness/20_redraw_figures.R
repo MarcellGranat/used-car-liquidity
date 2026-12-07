@@ -57,7 +57,7 @@ censored_pop_df <- readRDS("robustness_data/censored_pop_knn_df.rds")
 
 NON_PREDICTOR_COLS <- c("id", "date_start", "date_end", "duration", "sold")
 
-baseline_df <- bind_rows(
+baseline_df_full <- bind_rows(
   mutate(surv_raw_df, sold = TRUE) %>% mutate(across(where(is.factor), as.character)),
   censored_pop_df %>% mutate(across(where(is.factor), as.character))
 ) %>%
@@ -67,9 +67,20 @@ baseline_df <- bind_rows(
 rm(censored_pop_df, surv_raw_df)
 invisible(gc())
 
-q05 <- as.numeric(quantile(baseline_df$price_diff, 0.05, na.rm = TRUE))
-q95 <- as.numeric(quantile(baseline_df$price_diff, 0.95, na.rm = TRUE))
-range_df <- baseline_df %>% filter(price_diff >= q05, price_diff <= q95)
+# 5-95% quantiles computed on the UNFILTERED population, matching
+# robustness/19_price_range_90_110.R and robustness/23_rsf_range_full_fit.R
+# exactly -- computing them after the duration>0 filter shifts the interval
+# boundaries just enough to select a different LASSO term set than script
+# 23's saved forest was trained on, which then fails the identical-terms
+# check below.
+q05 <- as.numeric(quantile(baseline_df_full$price_diff, 0.05, na.rm = TRUE))
+q95 <- as.numeric(quantile(baseline_df_full$price_diff, 0.95, na.rm = TRUE))
+
+# Match codes_1/survival_model.R's main Cox model, which excludes
+# duration==0 (same-day sales/listings, ~5.8% of rows) from the fit.
+baseline_df <- baseline_df_full %>% filter(duration > 0)
+range_df <- baseline_df_full %>% filter(price_diff >= q05, price_diff <= q95) %>% filter(duration > 0)
+rm(baseline_df_full); invisible(gc())
 message(sprintf("C2 n=%d; R1 n=%d; interval=%.4f--%.4f", nrow(baseline_df),
                 nrow(range_df), q05, q95))
 

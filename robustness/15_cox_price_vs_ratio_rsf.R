@@ -156,6 +156,9 @@ select_cox_terms <- function(.data, exclude_vars = character(0), seed = 123, n_c
 
 fit_cox <- function(.data, eval_pool, terms, price_var, label, k = 5L) {
   message("  Fitting Cox (full data): ", label)
+  # Match codes_1/survival_model.R's main Cox model, which excludes
+  # duration==0 (same-day sales/listings, ~5.8% of rows) from the fit.
+  .data <- .data %>% filter(duration > 0)
   numeric_terms <- .data %>% dplyr::select(all_of(terms)) %>% dplyr::select(where(is.numeric)) %>% names()
   design_df <- .data %>%
     dplyr::select(all_of(terms), duration, sold) %>%

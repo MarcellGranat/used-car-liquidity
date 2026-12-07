@@ -159,7 +159,10 @@ select_cox_terms <- function(.data, seed = 123, n_cv = 1e4) {
 cox_terms_alt <- select_cox_terms(surv_alt_df)
 
 fit_price_diff_hr <- function(.data, terms, label) {
-  design_df <- select(.data, all_of(terms), duration, sold) %>%
+  # Match codes_1/survival_model.R's main Cox model, which excludes
+  # duration==0 (same-day sales/listings, ~5.8% of rows) from the fit.
+  design_df <- .data %>% filter(duration > 0) %>%
+    select(all_of(terms), duration, sold) %>%
     mutate(across(where(is.numeric) & !any_of(c("duration", "sold")), ~ as.numeric(scale(.))))
   fit <- coxph(Surv(duration, sold) ~ ., data = design_df)
   broom::tidy(fit, conf.int = TRUE, exponentiate = TRUE) %>%
